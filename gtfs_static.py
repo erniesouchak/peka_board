@@ -67,24 +67,9 @@ class GTFSStatic:
         self._feed_end_date: Optional[date] = None
         self._feed_start_date: Optional[date] = None
         self._loaded = False
+        self._current_package_url: Optional[str] = None
 
     # ── Pobieranie i ładowanie ────────────────────────────────────────────────
-
-    def ensure_loaded(self):
-        """Załaduj dane jeśli brak lub paczka nie obejmuje dzisiaj."""
-        today = date.today()
-        if (self._loaded
-                and self._feed_end_date
-                and self._feed_start_date
-                and self._feed_start_date <= today <= self._feed_end_date):
-            return
-        log.info("Pobieram paczkę GTFS na %s…", today)
-        self._download_latest()
-        self._parse_zip()
-        self._load_vehicle_dict()
-        self._loaded = True
-        log.info("GTFS załadowany. Ważny: %s – %s",
-                 self._feed_start_date, self._feed_end_date)
 
     def ensure_loaded(self):
         """Załaduj dane jeśli brak lub paczka nie obejmuje dzisiaj."""
@@ -103,9 +88,38 @@ class GTFSStatic:
             CACHE_PREV_PATH.unlink(missing_ok=True)
         self._parse_zip()
         self._load_vehicle_dict()
+        self._current_package_url = curr_url
         self._loaded = True
         log.info("GTFS załadowany. Ważny: %s – %s",
                  self._feed_start_date, self._feed_end_date)
+
+    def check_for_new_package(self) -> bool:
+        """Sprawdź, czy pojawiła się nowa paczka GTFS (inny URL niż aktualnie załadowana).
+
+        Wywoływane raz na dobę przez watcher (nocą). Przy wykryciu nowej paczki
+        pobiera ją razem z poprzednią (dla kursów nocnych), parsuje i podmienia dane.
+        Zwraca True jeśli załadowano nową paczkę, False jeśli nic się nie zmieniło.
+        Błędy sieci propagują się do wywołującego.
+        """
+        prev_url, curr_url = self._find_package_urls()
+        if not curr_url or curr_url == self._current_package_url:
+            log.debug("GTFS: nocna weryfikacja — brak nowej paczki (aktualna: %s).",
+                      self._current_package_url)
+            return False
+
+        log.info("GTFS: wykryto nową paczkę (%s), pobieram…", curr_url)
+        self._download_file(curr_url, CACHE_PATH)
+        if prev_url:
+            self._download_file(prev_url, CACHE_PREV_PATH)
+        else:
+            CACHE_PREV_PATH.unlink(missing_ok=True)
+        self._parse_zip()
+        self._load_vehicle_dict()
+        self._current_package_url = curr_url
+        self._loaded = True
+        log.info("GTFS: nowa paczka załadowana. Ważny: %s – %s",
+                 self._feed_start_date, self._feed_end_date)
+        return True
 
     def _find_package_urls(self) -> tuple:
         """Znajdź URL paczki na dziś i poprzedniej (dla nocnych)."""

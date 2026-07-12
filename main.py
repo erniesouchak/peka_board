@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import os
+from contextlib import asynccontextmanager
 from datetime import datetime, date
 from pathlib import Path
 from typing import Optional
@@ -37,10 +38,6 @@ BOARDS_PATH       = Path("boards.json")
 MAX_DEPARTURES_PER_STOP = 20
 MAX_BOARDS        = 3
 
-app = FastAPI(title="PEKA Board")
-
-app.mount("/static", StaticFiles(directory="static"), name="static")
-templates = Jinja2Templates(directory="templates")
 
 def _initial_theme() -> str:
     dark_from, dark_until = 21, 7
@@ -144,8 +141,8 @@ async def _broadcast_boards(event: dict):
         await q.put(event)
 
 
-@app.on_event("startup")
-async def startup():
+@asynccontextmanager
+async def lifespan(app: FastAPI):
     log.info("Startuję PEKA Board…")
     try:
         gtfs_static.ensure_loaded()
@@ -162,8 +159,21 @@ async def startup():
         sports_data.load_config()
     except Exception as e:
         log.error("Błąd ładowania konfiguracji: %s", e)
-    asyncio.create_task(_gtfs_watcher())
-    asyncio.create_task(_theme_watcher())
+    tasks = [
+        asyncio.create_task(_gtfs_watcher()),
+        asyncio.create_task(_theme_watcher()),
+    ]
+    try:
+        yield
+    finally:
+        for t in tasks:
+            t.cancel()
+
+
+app = FastAPI(title="PEKA Board", lifespan=lifespan)
+
+app.mount("/static", StaticFiles(directory="static"), name="static")
+templates = Jinja2Templates(directory="templates")
 
 
 async def _theme_watcher():
@@ -181,7 +191,11 @@ async def _theme_watcher():
         log.debug("Theme watcher zatrzymany.")
 
 
+_gtfs_lock = asyncio.Lock()
+
+
 async def _gtfs_watcher():
+    last_night_check: Optional[date] = None
     try:
         while True:
             await asyncio.sleep(3600)
@@ -193,10 +207,24 @@ async def _gtfs_watcher():
                                 <= gtfs_static._feed_end_date)):
                     log.info("Paczka GTFS wygasła — pobieram nową…")
                     gtfs_static._loaded = False
-                    gtfs_static.ensure_loaded()
+                    async with _gtfs_lock:
+                        # Pobieranie + parsowanie trwa kilkanaście sekund — nie może
+                        # blokować event loopu, na którym żyją strumienie SSE.
+                        await asyncio.to_thread(gtfs_static.ensure_loaded)
                     log.info("Paczka GTFS zaktualizowana automatycznie.")
                 else:
                     log.debug("Paczka GTFS aktualna do %s.", gtfs_static._feed_end_date)
+
+                # Nocna weryfikacja: raz na dobę, przy pierwszym ticku w oknie 03:00–04:59
+                now = datetime.now()
+                if 3 <= now.hour < 5 and last_night_check != today:
+                    async with _gtfs_lock:
+                        found_new = await asyncio.to_thread(gtfs_static.check_for_new_package)
+                    last_night_check = today
+                    if found_new:
+                        log.info("GTFS: nocna weryfikacja — wgrano nową paczkę.")
+                    else:
+                        log.info("GTFS: nocna weryfikacja — brak zmian.")
             except Exception as e:
                 log.error("Błąd auto-aktualizacji GTFS: %s", e)
     except asyncio.CancelledError:
@@ -413,7 +441,7 @@ async def api_save_board_settings(request: Request, _auth=Depends(verify_auth)):
 
 
 @app.get("/api/stops/search")
-async def search_stops(q: str = ""):
+def search_stops(q: str = ""):
     if len(q) < 2:
         return []
     try:
@@ -424,7 +452,7 @@ async def search_stops(q: str = ""):
 
 
 @app.get("/api/debug/rt")
-async def api_debug_rt(stop: str = ""):
+def api_debug_rt(stop: str = ""):
     """Diagnostyka RT: porównaj trip_idy z RT feedu z overnight odjazdami na przystanku."""
     try:
         gtfs_rt.refresh_if_stale()
@@ -454,7 +482,7 @@ async def api_debug_rt(stop: str = ""):
 
 
 @app.get("/api/stops/bollards")
-async def get_bollards(stop_name: str = ""):
+def get_bollards(stop_name: str = ""):
     if not stop_name:
         return []
     try:
@@ -495,7 +523,7 @@ def build_stop_departures(symbol: str, rows: int) -> list[dict]:
 
 
 @app.get("/api/departures/{symbol}")
-async def api_departures_stop(symbol: str, rows: int = 3):
+def api_departures_stop(symbol: str, rows: int = 3):
     """Odjazdy dla pojedynczego słupka — encja 'transit' na tablicy."""
     if not symbol:
         return JSONResponse({"error": "Brak symbolu słupka"}, status_code=400)
@@ -532,7 +560,7 @@ async def api_board_config():
 
 
 @app.get("/api/calendar")
-async def api_calendar():
+def api_calendar():
     try:
         return calendar.get_upcoming(days_ahead=30)
     except Exception as e:
@@ -540,7 +568,7 @@ async def api_calendar():
 
 
 @app.get("/api/weather")
-async def api_weather():
+def api_weather():
     try:
         return weather.get_all()
     except Exception as e:
@@ -548,7 +576,7 @@ async def api_weather():
 
 
 @app.get("/api/sports")
-async def api_sports():
+def api_sports():
     try:
         if sports_data.is_disabled:
             return {"disabled": True}
@@ -559,10 +587,22 @@ async def api_sports():
         return JSONResponse({"error": str(e)}, status_code=500)
 
 
+@app.get("/api/sports/soccer-leagues")
+def api_soccer_leagues():
+    try:
+        return sports_data.get_soccer_leagues()
+    except Exception as e:
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
 @app.get("/api/sports/soccer-league")
-async def api_soccer_league_info(id: str):
+def api_soccer_league_info(id: str):
     """Zwróć nazwę ligi soccer na podstawie ID ESPN (np. eng.1, ned.2)."""
     try:
+        for lg in sports_data.get_soccer_leagues():
+            if lg.get("id") == id:
+                return {"id": id, "name": lg.get("name")}
+        # Fallback: nie znaleziono w liście lig — zapytaj bezpośrednio standings
         url = f"https://site.api.espn.com/apis/v2/sports/soccer/{id}/standings"
         data = sports_data._espn_get(url)
         if not data:
@@ -574,7 +614,7 @@ async def api_soccer_league_info(id: str):
 
 
 @app.get("/api/sports/nfl-teams")
-async def api_nfl_teams():
+def api_nfl_teams():
     try:
         return sports_data.get_team_suggestions("nfl")
     except Exception as e:
@@ -582,7 +622,7 @@ async def api_nfl_teams():
 
 
 @app.get("/api/sports/mlb-teams")
-async def api_mlb_teams():
+def api_mlb_teams():
     try:
         return sports_data.get_team_suggestions("mlb")
     except Exception as e:
@@ -590,7 +630,7 @@ async def api_mlb_teams():
 
 
 @app.get("/api/sports/soccer-teams")
-async def api_soccer_teams(league: str = ""):
+def api_soccer_teams(league: str = ""):
     try:
         if not league:
             return []
@@ -600,7 +640,7 @@ async def api_soccer_teams(league: str = ""):
 
 
 @app.get("/api/sports/scores")
-async def api_sports_scores():
+def api_sports_scores():
     """Zwróć ostatni i następny mecz dla każdej drużyny."""
     try:
         if sports_data.is_disabled:
@@ -613,7 +653,7 @@ async def api_sports_scores():
 
 
 @app.get("/api/photo/random")
-async def api_photo_random():
+def api_photo_random():
     if not photos.is_configured:
         return JSONResponse({"error": "Źródło zdjęć nie skonfigurowane"}, status_code=503)
     photo = photos.get_random_photo()
@@ -623,7 +663,7 @@ async def api_photo_random():
 
 
 @app.get("/api/photo/local/{filename}")
-async def api_photo_local(filename: str):
+def api_photo_local(filename: str):
     """Serwuj zdjęcie z lokalnego folderu."""
     from fastapi.responses import FileResponse
     import re
@@ -639,7 +679,7 @@ async def api_photo_local(filename: str):
 
 
 @app.get("/api/photo/{photo_id}")
-async def api_photo_proxy(photo_id: int, cache_key: str = ""):
+def api_photo_proxy(photo_id: int, cache_key: str = ""):
     """Proxy zdjęcia z Synology."""
     from fastapi.responses import Response
     data = photos.fetch_photo_bytes(photo_id, cache_key)
@@ -649,7 +689,7 @@ async def api_photo_proxy(photo_id: int, cache_key: str = ""):
 
 
 @app.get("/api/waste")
-async def api_waste():
+def api_waste():
     try:
         waste_schedule.ensure_loaded(rejon="V")
         return waste_schedule.get_upcoming(days_ahead=4)

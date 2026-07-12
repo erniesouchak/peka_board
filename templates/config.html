@@ -238,13 +238,17 @@
 .sp-stops:empty { display: none; }
 .sp-stops li { padding: 6px 10px; cursor: pointer; font-size: 0.85rem; }
 .sp-stops li:hover { background: var(--sep); }
-.sp-bollards { display: flex; flex-direction: column; gap: 4px; max-height: 200px; overflow-y: auto; }
+.sp-bollards { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow-y: auto; }
 .sp-boll {
   padding: 6px 10px; border: 1px solid var(--sep); border-radius: 5px;
   cursor: pointer; font-size: 0.82rem;
 }
 .sp-boll:hover { background: var(--bg4); }
 .sp-boll.active { border-color: var(--gold); background: rgba(245,166,35,0.12); }
+.sp-boll-header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.sp-boll-header strong { color: var(--gold); font-family: var(--font-mono); }
+.sp-boll-dir { color: var(--dim); font-size: 0.78rem; }
+.sp-boll-lines { display: flex; flex-direction: column; gap: 2px; }
 .sp-rows-row { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; color: var(--dim); }
 .sp-actions { display: flex; gap: 8px; }
 </style>
@@ -412,7 +416,7 @@
         <div id="soccer-list" class="dyn-list"></div>
         <button class="btn-dyn-add" onclick="addSoccerRow()">➕ Dodaj ligę</button>
         <div style="font-size:0.75rem;color:var(--dim)">
-          ID ligi (np. <code>eng.1</code>, <code>ned.2</code>) · Nazwa drużyny · Etykieta wyświetlana
+          Zacznij pisać nazwę ligi (np. Premier League) lub ID (eng.1) — podpowiedzi z ESPN · Nazwa drużyny · Etykieta wyświetlana
         </div>
       </div>
 
@@ -425,6 +429,10 @@
             <input type="text" id="nfl-team" placeholder="np. Seattle Seahawks" autocomplete="off">
           </div>
         </div>
+        <div class="settings-row">
+          <label>Dywizja</label>
+          <span id="nfl-division-label" style="font-size:0.85rem;color:var(--dim)">—</span>
+        </div>
       </div>
 
       <!-- MLB -->
@@ -435,6 +443,10 @@
           <div class="ac-wrap">
             <input type="text" id="mlb-team" placeholder="np. Seattle Mariners" autocomplete="off">
           </div>
+        </div>
+        <div class="settings-row">
+          <label>Dywizja</label>
+          <span id="mlb-division-label" style="font-size:0.85rem;color:var(--dim)">—</span>
         </div>
       </div>
 
@@ -875,10 +887,23 @@ async function spPickStop(i) {
   try {
     const r = await fetch(`/api/stops/bollards?stop_name=${encodeURIComponent(spStopName)}`);
     spBollards = await r.json();
-    document.getElementById("sp-bollards").innerHTML = spBollards.map((b, j) =>
-      `<div class="sp-boll" onclick="spPickBollard(${j})">
-        <strong>${esc(b.symbol)}</strong> — ${esc((b.lines || []).join(", "))}
-      </div>`).join("");
+    document.getElementById("sp-bollards").innerHTML = spBollards.map((b, j) => {
+      const lwd = b.lines_with_dirs || (b.lines || []).map(l => ({ line: l, directions: [] }));
+      const linesHtml = lwd.map(ld => {
+        const dirs = ld.directions && ld.directions.length
+          ? `<span class="boll-line-dirs">${esc(ld.directions.join(", "))}</span>`
+          : "";
+        return `<div class="boll-line-row">
+          <span class="boll-line-badge">${esc(ld.line)}</span>${dirs}
+        </div>`;
+      }).join("");
+      return `<div class="sp-boll" onclick="spPickBollard(${j})">
+        <div class="sp-boll-header">
+          <strong>${esc(b.symbol)}</strong>${b.direction ? `<span class="sp-boll-dir">${esc(b.direction)}</span>` : ""}
+        </div>
+        <div class="sp-boll-lines">${linesHtml}</div>
+      </div>`;
+    }).join("");
   } catch(e) {}
 }
 
@@ -900,6 +925,8 @@ function spConfirm() {
 
 let settingsLoaded = false;
 let currentSettings = {};
+let nflDivision = "";
+let mlbDivision = "";
 
 async function loadSettings() {
   try {
@@ -919,6 +946,10 @@ function applySettings(s) {
   document.getElementById("sports-enabled").checked = (sp.enabled !== false);
   document.getElementById("nfl-team").value = sp.nfl_team || "";
   document.getElementById("mlb-team").value = sp.mlb_team || "";
+  nflDivision = sp.nfl_division || "";
+  mlbDivision = sp.mlb_division || "";
+  document.getElementById("nfl-division-label").textContent = nflDivision || "—";
+  document.getElementById("mlb-division-label").textContent = mlbDivision || "—";
   renderSoccerList(sp.soccer || []);
 
   // Zdjęcia
@@ -967,6 +998,9 @@ function collectSettings() {
     enabled:  document.getElementById("sports-enabled").checked,
     nfl_team: document.getElementById("nfl-team").value.trim(),
     mlb_team: document.getElementById("mlb-team").value.trim(),
+    nfl_division: nflDivision,
+    mlb_division: mlbDivision,
+    mlb_league: mlbDivision.startsWith("AL") ? "American League" : (mlbDivision.startsWith("NL") ? "National League" : ""),
     soccer,
   };
 
@@ -1066,7 +1100,8 @@ function attachAutocomplete(input, fetchFn, onSelect) {
     drop.className = "ac-drop";
     items.forEach(item => {
       const li = document.createElement("li");
-      li.innerHTML = esc(item.name) + (item.division ? `<span class="ac-sub">${esc(item.division)}</span>` : "");
+      const sub = item.division || item.id || "";
+      li.innerHTML = esc(item.name) + (sub ? `<span class="ac-sub">${esc(sub)}</span>` : "");
       li.addEventListener("mousedown", e => { e.preventDefault(); onSelect(item); closeDrop(); });
       drop.appendChild(li);
     });
@@ -1080,7 +1115,8 @@ function attachAutocomplete(input, fetchFn, onSelect) {
     job = setTimeout(async () => {
       try {
         const items = await fetchFn(q);
-        const filtered = items.filter(t => t.name.toLowerCase().includes(q.toLowerCase()));
+        const ql = q.toLowerCase();
+        const filtered = items.filter(t => t.name.toLowerCase().includes(ql) || (t.id || "").toLowerCase().includes(ql));
         showDrop(filtered.slice(0, 12));
       } catch(e) {}
     }, 300);
@@ -1116,8 +1152,16 @@ function addSoccerRow(item = {}) {
     } catch(e) {}
   });
 
-  // Autocomplete drużyny na podstawie ID ligi
   let soccerTeamsCache = null;
+
+  // Autocomplete ligi — szuka po nazwie lub ID (np. "Premier League" albo "eng.1")
+  attachAutocomplete(leagueInput, fetchSoccerLeagues, item => {
+    leagueInput.value = item.id;
+    if (!nameInput.value.trim()) nameInput.value = item.name;
+    soccerTeamsCache = null; // inwaliduj cache drużyn — inna liga
+  });
+
+  // Autocomplete drużyny na podstawie ID ligi
   attachAutocomplete(teamInput, async () => {
     const id = leagueInput.value.trim();
     if (!id) return [];
@@ -1445,12 +1489,43 @@ async function fetchMlbTeams() {
   return _mlbTeamsCache;
 }
 
+let _soccerLeaguesCache = null;
+async function fetchSoccerLeagues() {
+  if (!_soccerLeaguesCache) {
+    try {
+      const r = await fetch("/api/sports/soccer-leagues");
+      _soccerLeaguesCache = r.ok ? await r.json() : [];
+    } catch(e) { _soccerLeaguesCache = []; }
+  }
+  return _soccerLeaguesCache;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   const nflInput = document.getElementById("nfl-team");
-  if (nflInput) attachAutocomplete(nflInput, fetchNflTeams, item => { nflInput.value = item.name; });
+  if (nflInput) {
+    attachAutocomplete(nflInput, fetchNflTeams, item => {
+      nflInput.value = item.name;
+      nflDivision = item.division || "";
+      document.getElementById("nfl-division-label").textContent = nflDivision || "—";
+    });
+    nflInput.addEventListener("input", () => {
+      nflDivision = "";
+      document.getElementById("nfl-division-label").textContent = "—";
+    });
+  }
 
   const mlbInput = document.getElementById("mlb-team");
-  if (mlbInput) attachAutocomplete(mlbInput, fetchMlbTeams, item => { mlbInput.value = item.name; });
+  if (mlbInput) {
+    attachAutocomplete(mlbInput, fetchMlbTeams, item => {
+      mlbInput.value = item.name;
+      mlbDivision = item.division || "";
+      document.getElementById("mlb-division-label").textContent = mlbDivision || "—";
+    });
+    mlbInput.addEventListener("input", () => {
+      mlbDivision = "";
+      document.getElementById("mlb-division-label").textContent = "—";
+    });
+  }
 
   // Zakładka "Tablice" jest aktywna domyślnie — wczytaj edytor
   loadBoardsEditor();

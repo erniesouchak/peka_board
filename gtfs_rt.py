@@ -27,9 +27,9 @@ CACHE_TTL = 60  # sekund
 
 class GTFSRealtime:
     def __init__(self):
-        # trip_id → (vehicle_label, vehicle_id)
-        # np. "4_2281694^+" → ("610/2", "6057")
-        self._trip_vehicles: dict[str, tuple[str, str]] = {}
+        # trip_id → (vehicle_label, vehicle_id, current_stop_sequence)
+        # np. "4_2281694^+" → ("610/2", "6057", 12)
+        self._trip_vehicles: dict[str, tuple[str, str, int]] = {}
 
         # trip_id → [(stop_sequence, delay_seconds), ...] posortowane rosnąco
         self._trip_delays: dict[str, list[tuple[int, int]]] = {}

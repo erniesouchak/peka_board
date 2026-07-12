@@ -39,13 +39,15 @@ CACHE_PATH        = Path("sports_cache.json")
 CACHE_TTL         = 3600  # 1 godzina
 
 ESPN_SOCCER   = "https://site.api.espn.com/apis/v2/sports/soccer/{league}/standings"
-ESPN_NFL      = "https://site.api.espn.com/apis/v2/sports/football/nfl/standings"
-ESPN_MLB      = "https://site.api.espn.com/apis/v2/sports/baseball/mlb/standings"
+ESPN_NFL      = "https://site.api.espn.com/apis/v2/sports/football/nfl/standings?level=3"
+ESPN_MLB      = "https://site.api.espn.com/apis/v2/sports/baseball/mlb/standings?level=3"
 ESPN_NFL_SCO  = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"
 ESPN_MLB_SCO  = "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard"
 ESPN_SOC_SCO  = "https://site.api.espn.com/apis/site/v2/sports/soccer/{league}/scoreboard"
+ESPN_SOC_LEAGUES = "https://site.api.espn.com/apis/site/v2/leagues/dropdown?sport=soccer&limit=300"
 
-SCORES_CACHE_TTL = 120  # 2 minuty dla wyników
+SCORES_CACHE_TTL  = 120    # 2 minuty dla wyników
+LEAGUES_CACHE_TTL = 86400  # 24h dla listy lig (rzadko się zmienia)
 
 HEADERS = {
     "Accept-Encoding": "identity",
@@ -65,6 +67,10 @@ class Sports:
         self._last_fetch:   float = 0.0
         self._configured    = False
         self._enabled:      bool = True
+        self._scores_cache:     dict = {}
+        self._scores_fetch_ts:  float = 0.0
+        self._leagues_cache:    list[dict] = []
+        self._leagues_fetch_ts: float = 0.0
 
     def load_config(self):
         if not BOARD_CONFIG_PATH.exists():
@@ -82,6 +88,8 @@ class Sports:
             self._enabled      = bool(sp.get("enabled", True))
             self._last_fetch   = 0.0
             self._cache        = {}
+            self._scores_cache     = {}
+            self._scores_fetch_ts  = 0.0
             try:
                 CACHE_PATH.unlink(missing_ok=True)
             except Exception:
@@ -147,6 +155,36 @@ class Sports:
         except Exception as e:
             log.warning("ESPN: błąd %s: %s", url[-40:], e)
             return None
+
+    def get_soccer_leagues(self) -> list[dict]:
+        """Zwróć listę lig piłkarskich z ESPN, które mają tabelę (hasStandings).
+
+        Cache w pamięci na LEAGUES_CACHE_TTL (24h) — lista lig zmienia się rzadko.
+        Przy błędzie ESPN zwróć przeterminowany cache jeśli jest, inaczej [].
+        """
+        now = time.time()
+        if self._leagues_cache and now - self._leagues_fetch_ts < LEAGUES_CACHE_TTL:
+            return self._leagues_cache
+        data = self._espn_get(ESPN_SOC_LEAGUES)
+        if not data:
+            return self._leagues_cache
+        try:
+            leagues = []
+            for lg in data.get("leagues", []):
+                has_standings = lg.get("season", {}).get("type", {}).get("hasStandings", False)
+                if not has_standings:
+                    continue
+                slug = lg.get("slug", "")
+                name = lg.get("name", "")
+                if slug and name:
+                    leagues.append({"id": slug, "name": name})
+            leagues.sort(key=lambda x: x["name"])
+            self._leagues_cache    = leagues
+            self._leagues_fetch_ts = now
+            return leagues
+        except Exception as e:
+            log.warning("Sports: błąd parsowania lig soccer: %s", e)
+            return self._leagues_cache
 
     def _fetch_soccer(self, league: str, team_name: str, league_display: str) -> Optional[dict]:
         data = self._espn_get(ESPN_SOCCER.format(league=league))
@@ -227,14 +265,15 @@ class Sports:
         try:
             # Iteracja po ligach → dywizjach → drużynach (auto-detekcja)
             for league in data.get("children", []):
+                lg_name = league.get("name", "")
+                lg_abbr = league.get("abbreviation") or ("AL" if "American" in lg_name else "NL")
                 for div in league.get("children", []):
                     for e in div.get("standings", {}).get("entries", []):
                         name = e["team"].get("displayName", "")
                         if self._mlb_team.lower() not in name.lower():
                             continue
                         stats = {s["name"]: s.get("value", 0) for s in e.get("stats", [])}
-                        league_abbr = "AL" if "American" in league.get("name", "") else "NL"
-                        self._mlb_division = f"{league_abbr} {div.get('name', '')}".strip()
+                        self._mlb_division = _short_mlb_division(div.get("name", ""), lg_name, lg_abbr)
                         log.info("Sports: MLB %s %s-%s (%s)", name,
                                  int(stats.get("wins", 0)), int(stats.get("losses", 0)),
                                  self._mlb_division)
@@ -295,9 +334,10 @@ class Sports:
                     return []
                 results = []
                 for lg in data.get("children", []):
-                    abbr = "AL" if "American" in lg.get("name", "") else "NL"
+                    lg_name = lg.get("name", "")
+                    abbr = lg.get("abbreviation") or ("AL" if "American" in lg_name else "NL")
                     for div in lg.get("children", []):
-                        div_label = f"{abbr} {div.get('name', '')}".strip()
+                        div_label = _short_mlb_division(div.get("name", ""), lg_name, abbr)
                         for e in div.get("standings", {}).get("entries", []):
                             name = e.get("team", {}).get("displayName", "")
                             if name:
@@ -340,7 +380,15 @@ class Sports:
         }
 
     def get_scores(self) -> dict:
-        """Pobierz ostatni i następny mecz dla każdej drużyny."""
+        """Pobierz ostatni i następny mecz dla każdej drużyny.
+
+        Cache w pamięci na SCORES_CACHE_TTL (2 min) — frontend odpytuje co 60s,
+        a pojedyncze wywołanie robi 3+ requesty do ESPN (MLB z historią do 7 dodatkowych).
+        """
+        now = time.time()
+        if self._scores_cache and now - self._scores_fetch_ts < SCORES_CACHE_TTL:
+            return self._scores_cache
+
         result = {}
 
         if self._nfl_team:
@@ -362,6 +410,8 @@ class Sports:
             key = sc["league"]
             result[key] = self._fetch_scores(url, sc["team"], "soccer")
 
+        self._scores_cache    = result
+        self._scores_fetch_ts = now
         return result
 
     def _fetch_scores_with_history(self, base_url: str, team_name: str, sport: str) -> dict:
@@ -483,3 +533,14 @@ def _fmt_time(ts: float) -> str:
         return "—"
     from datetime import datetime
     return datetime.fromtimestamp(ts).strftime("%H:%M")
+
+
+def _short_mlb_division(div_name: str, lg_name: str, abbr: str) -> str:
+    """Skróć nazwę dywizji MLB, zamieniając pełną nazwę ligi na skrót.
+
+    Przy ?level=3 ESPN zwraca pełne nazwy dywizji, np. "American League West" —
+    zamieniamy je na "AL West" (lg_name = "American League", abbr = "AL").
+    """
+    if lg_name and div_name.startswith(lg_name):
+        return f"{abbr} {div_name[len(lg_name):].strip()}".strip()
+    return f"{abbr} {div_name}".strip()
