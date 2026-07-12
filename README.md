@@ -1,15 +1,22 @@
 # PEKA Board
 
-Tablica odjazdów komunikacji miejskiej Poznania (ZTM) na Raspberry Pi 5, wyświetlana w przeglądarce w trybie kiosk.
+Konfigurowalny dashboard domowy (à la Home Assistant) na Raspberry Pi 5, wyświetlany w przeglądarce w trybie kiosk. Składa się z wielu tablic (boardów) z widgetami rozmieszczanymi na siatce — od odjazdów komunikacji miejskiej Poznania (ZTM/PEKA), przez pogodę i kalendarz, po wyniki sportowe.
 
 ## Funkcje
 
-- **Odjazdy ZTM Poznań** — dane GTFS statyczne + GTFS-RT (live, opóźnienia)
-- **Pogoda** — aktualna + prognoza 3-dniowa (Open-Meteo, bez klucza API)
-- **Kalendarz** — iCal (Google Calendar, Apple Calendar, inne)
-- **Zdjęcia** — losowe zdjęcia z Synology Photos (publiczny album)
-- **Wywóz odpadów** — harmonogram dla rejonu V (kom-lub.com.pl)
-- **Jasny i ciemny motyw** — `/light` i `/dark`
+- **Wiele boardów** — każdy board to siatka widgetów (pozycja i rozmiar `x/y/w/h`); przełączanie aktywnego boardu na żywo przez SSE, bez przeładowania strony
+- **Edytor webowy** — układ boardów i konfiguracja integracji przez przeglądarkę na `/config-page` (HTTP Basic auth, hasło w `config_password`)
+- **Motywy** — jasny (`/light`) i ciemny (`/dark`), plus automatyczne przełączanie dzień/noc wg godzin (`theme.dark_from` / `dark_until`), pushowane do klientów przez SSE
+
+### Widgety
+
+- **Odjazdy ZTM Poznań** (`transit`) — dane GTFS statyczne + GTFS-RT (live, opóźnienia), z fallbackiem na `peka.poznan.pl/vm`
+- **Pogoda** (`weather`) — aktualna + prognoza (Open-Meteo, bez klucza API)
+- **Kalendarz** (`calendar`) — iCal (Google Calendar, Apple Calendar, Synology, inne)
+- **Zdjęcia** (`photos`) — trzy źródła: Synology Photos (publiczny album), folder lokalny lub lista URL-i
+- **Wywóz odpadów** (`waste`) — harmonogram KOM-LUB Luboń (kom-lub.com.pl)
+- **Sport** (`sports`) — wyniki NFL, MLB i lig piłkarskich (nieoficjalne API ESPN)
+- **Zegar** (`clock`)
 
 ## Sprzęt
 
@@ -32,18 +39,28 @@ git clone https://github.com/erniesouchak/peka_board.git
 cd peka_board
 pip install -r requirements.txt --break-system-packages
 cp board_config.json.example board_config.json
+cp boards.json.example boards.json
 nano board_config.json  # uzupełnij dane
 ```
 
 ## Konfiguracja
 
-### board_config.json
+Konfiguracja to dwa pliki JSON (oba gitignorowane, przykłady w `*.example`):
+
+### board_config.json — integracje i ustawienia
 
 ```json
 {
+  "config_password": "zmien_to_haslo",
   "synology": {
-    "url": "http://192.168.1.100:5000",
+    "url":        "http://192.168.1.100:5000",
     "passphrase": "TwojPassphrase"
+  },
+  "photos": {
+    "source":              "synology",
+    "photo_interval_min":  5,
+    "local_path":          "/path/to/photos",
+    "urls":                []
   },
   "weather": {
     "lat": 52.345,
@@ -55,16 +72,35 @@ nano board_config.json  # uzupełnij dane
       "https://p71-caldav.icloud.com/published/2/..."
     ]
   },
+  "sports": {
+    "nfl_team":     "Seattle Seahawks",
+    "nfl_division": "NFC West",
+    "mlb_team":     "Seattle Mariners",
+    "mlb_division": "West",
+    "mlb_league":   "American League",
+    "soccer": [
+      {"league": "eng.2", "team": "Southampton", "name": "Championship"},
+      {"league": "ned.2", "team": "Vitesse",     "name": "Eerste Divisie"}
+    ]
+  },
   "board": {
     "max_bollards": 6,
     "max_rows": 16
+  },
+  "theme": {
+    "dark_from": 21,
+    "dark_until": 7
   }
 }
 ```
 
-### Bollardy (przystanki)
+- `config_password` — hasło HTTP Basic do `/config-page` i endpointów zapisujących konfigurację
+- `photos.source` — `synology`, `local_folder` lub `url_list`
+- `theme` — godziny automatycznego przełączania na motyw ciemny (od 21:00 do 7:00)
 
-Wejdź na `http://localhost:8080/config-page` i skonfiguruj przystanki przez interfejs webowy.
+### boards.json — układ boardów i widgetów
+
+Definiuje boardy i pozycje widgetów na siatce (przykład w `boards.json.example`). Nie trzeba edytować go ręcznie — układ konfiguruje się w edytorze webowym na `http://localhost:8080/config-page` (tam też przystanki/bollardy dla widgetu `transit`).
 
 ## Uruchomienie
 
@@ -73,7 +109,8 @@ cd ~/peka_board
 uvicorn main:app --host 0.0.0.0 --port 8080
 ```
 
-Tablica dostępna pod `http://localhost:8080/light`
+- Tablica: `http://localhost:8080/` (wymuszenie motywu: `/light`, `/dark`)
+- Konfiguracja: `http://localhost:8080/config-page`
 
 ## Autostart na Raspberry Pi
 
@@ -189,8 +226,9 @@ journalctl -u pekaboard --since today
 journalctl -u pekaboard -n 100
 ```
 
-## Licencje
+## Licencje i źródła danych
 
 - Ikony pogody: [amCharts Animated Weather Icons](https://www.amcharts.com/free-animated-svg-weather-icons/) (CC BY 4.0)
 - Dane GTFS: ZTM Poznań
 - Pogoda: Open-Meteo (CC BY 4.0)
+- Wyniki sportowe: nieoficjalne API ESPN

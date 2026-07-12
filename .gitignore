@@ -9,3 +9,5 @@ weather_cache.json
 .venv/
 .claude/
 __pycache__/
+*.pyc
+.env
