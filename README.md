@@ -83,10 +83,6 @@ Konfiguracja to dwa pliki JSON (oba gitignorowane, przykłady w `*.example`):
       {"league": "ned.2", "team": "Vitesse",     "name": "Eerste Divisie"}
     ]
   },
-  "board": {
-    "max_bollards": 6,
-    "max_rows": 16
-  },
   "theme": {
     "dark_from": 21,
     "dark_until": 7
@@ -97,6 +93,8 @@ Konfiguracja to dwa pliki JSON (oba gitignorowane, przykłady w `*.example`):
 - `config_password` — hasło HTTP Basic do `/config-page` i endpointów zapisujących konfigurację
 - `photos.source` — `synology`, `local_folder` lub `url_list`
 - `theme` — godziny automatycznego przełączania na motyw ciemny (od 21:00 do 7:00)
+
+Dostęp do `/config-page` chroni HTTP Basic auth — login `peka`, hasło z `config_password` (domyślnie `admin`, dopóki nie ustawisz własnego w zakładce Ustawienia). Przy aktualizacji ze starszej wersji istniejący `board_config.json` działa bez zmian — nierozpoznane/stare pola (np. dawna sekcja `board`) są po prostu ignorowane.
 
 ### boards.json — układ boardów i widgetów
 
@@ -204,20 +202,6 @@ Dodaj:
 ```
 5 0 * * * systemctl restart pekaboard
 ```
-
-## Zrzut ekranu przez SSH
-
-```bash
-# Na RPi:
-WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/1000 grim ~/screenshot.png
-
-# Na Windows (PowerShell):
-scp ernie@malinowa.local:~/screenshot.png $HOME\screenshot.png
-
-# Na macOS:
-scp ernie@malinowa.local:~/screenshot.png ~/Desktop/screenshot.png
-```
-
 ## Logi
 
 ```bash

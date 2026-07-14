@@ -267,9 +267,6 @@
     <button class="cfg-tab active" onclick="switchTab('boards')">
       <i class="fa-solid fa-table-cells-large"></i> Tablice
     </button>
-    <button class="cfg-tab" onclick="switchTab('stops')">
-      <i class="fa-solid fa-bus"></i> Przystanki
-    </button>
     <button class="cfg-tab" onclick="switchTab('sport')">
       <i class="fa-solid fa-trophy"></i> Sport
     </button>
@@ -325,71 +322,6 @@
         <button class="btn-save" onclick="spConfirm()">Dodaj do tablicy</button>
         <button class="btn-remove" onclick="spClose()">Anuluj</button>
       </div>
-    </div>
-  </div>
-
-  <!-- ════════════════════════════════════════════════════════════════════════
-       ZAKŁADKA: PRZYSTANKI (istniejąca logika)
-       ═══════════════════════════════════════════════════════════════════════ -->
-  <div id="panel-stops" class="cfg-panel">
-    <div class="config-main">
-
-      <!-- Lewa: wyszukiwanie -->
-      <div class="cfg-left">
-        <div class="cfg-section-title">1. Wyszukaj przystanek</div>
-        <div class="cfg-search-row">
-          <input type="text" id="inp-search" placeholder="Wpisz nazwę przystanku…"
-                 oninput="onSearchType()" autocomplete="off">
-          <span id="search-spinner" class="spinner hidden">⏳</span>
-        </div>
-
-        <div class="cfg-section-title" style="margin-top:10px">Przystanki:</div>
-        <div class="cfg-list-wrap">
-          <ul id="list-stops" class="cfg-list"></ul>
-        </div>
-
-        <div class="cfg-section-title" style="margin-top:10px">2. Wybierz słupek:</div>
-        <div class="cfg-list-wrap cfg-bollard-wrap">
-          <div id="list-bollards"></div>
-        </div>
-
-        <button onclick="addBollard()" class="btn-add">➕ Dodaj do tablicy</button>
-      </div>
-
-      <!-- Środek -->
-      <div class="cfg-arrow">→</div>
-
-      <!-- Prawa: wybrane bollardy -->
-      <div class="cfg-right">
-        <div class="cfg-section-title">
-          3. Tablica
-          <span id="cfg-count" class="cfg-count">0 / 6 słupków · 0 / 16 wierszy</span>
-        </div>
-
-        <div class="cfg-selected-wrap" id="list-selected"></div>
-
-        <div class="cfg-move-row">
-          <button onclick="moveUp()" class="btn-move">⬆ Wyżej</button>
-          <button onclick="moveDown()" class="btn-move">⬇ Niżej</button>
-        </div>
-        <button onclick="removeSelected()" class="btn-remove">🗑 Usuń zaznaczony</button>
-      </div>
-
-    </div>
-
-    <div class="cfg-limits">
-      <div class="cfg-limits-row">
-        <label>Maks. słupków</label>
-        <input type="number" id="board-bollards" min="1" max="12" placeholder="6" style="width:60px">
-        <label style="margin-left:16px">Maks. wierszy</label>
-        <input type="number" id="board-rows" min="4" max="40" placeholder="16" style="width:60px">
-        <span style="font-size:0.75rem;color:var(--dim);margin-left:10px">Łączna liczba wierszy odjazdów (suma wszystkich słupków)</span>
-      </div>
-    </div>
-
-    <div class="cfg-footer">
-      <button onclick="saveConfig()" class="btn-save">✔ Zapisz przystanki i wróć do tablicy</button>
-      <span id="cfg-msg" class="cfg-msg"></span>
     </div>
   </div>
 
@@ -617,7 +549,7 @@
 // ZAKŁADKI
 // ═════════════════════════════════════════════════════════════════════════════
 
-const TAB_IDS = ["boards","stops","sport","photos","calendar","settings"];
+const TAB_IDS = ["boards","sport","photos","calendar","settings"];
 let activeTab = "boards";
 
 function switchTab(id) {
@@ -627,7 +559,7 @@ function switchTab(id) {
     document.getElementById("panel-" + t).classList.toggle("active", t === id);
   });
   if (id === "boards") { if (!boardsLoaded) loadBoardsEditor(); }
-  else if (id !== "stops" && !settingsLoaded) loadSettings();
+  else if (!settingsLoaded) loadSettings();
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -841,7 +773,11 @@ async function saveBoards() {
       body: JSON.stringify(boardsState),
     });
     if (r.ok) { window.location.href = "/"; }
-    else { showBoardsMsg("⚠ Błąd zapisu"); }
+    else {
+      let detail = "";
+      try { detail = (await r.json()).error || ""; } catch(e) {}
+      showBoardsMsg(`⚠ Błąd zapisu (${r.status}${detail ? ": " + detail : ""})`);
+    }
   } catch(e) {
     showBoardsMsg("⚠ Błąd sieci");
   }
@@ -972,13 +908,8 @@ function applySettings(s) {
 
   // Ustawienia ogólne
   const wth = s.weather || {};
-  const brd = s.board   || {};
   document.getElementById("weather-lat").value    = wth.lat ?? "52.4064";
   document.getElementById("weather-lon").value    = wth.lon ?? "16.9252";
-  MAX_BOLLARDS = brd.max_bollards ?? 6;
-  MAX_ROWS     = brd.max_rows     ?? 16;
-  document.getElementById("board-bollards").value = MAX_BOLLARDS;
-  document.getElementById("board-rows").value     = MAX_ROWS;
   const thm = s.theme || {};
   document.getElementById("theme-dark-from").value  = thm.dark_from  ?? "21";
   document.getElementById("theme-dark-until").value = thm.dark_until ?? "7";
@@ -1033,17 +964,15 @@ function collectSettings() {
     lat: parseFloat(document.getElementById("weather-lat").value) || 52.4064,
     lon: parseFloat(document.getElementById("weather-lon").value) || 16.9252,
   };
-  const board = {
-    max_bollards: parseInt(document.getElementById("board-bollards").value, 10) || 6,
-    max_rows:     parseInt(document.getElementById("board-rows").value,     10) || 16,
-  };
   const config_password = document.getElementById("new-password").value.trim();
+  const darkFromVal  = parseInt(document.getElementById("theme-dark-from").value,  10);
+  const darkUntilVal = parseInt(document.getElementById("theme-dark-until").value, 10);
   const theme = {
-    dark_from:  parseInt(document.getElementById("theme-dark-from").value,  10) ?? 21,
-    dark_until: parseInt(document.getElementById("theme-dark-until").value, 10) ?? 7,
+    dark_from:  Number.isNaN(darkFromVal)  ? 21 : darkFromVal,
+    dark_until: Number.isNaN(darkUntilVal) ? 7  : darkUntilVal,
   };
 
-  return { sports, photos, synology, calendar, weather, board, theme, config_password };
+  return { sports, photos, synology, calendar, weather, theme, config_password };
 }
 
 async function saveSettings() {
@@ -1065,7 +994,9 @@ async function saveSettings() {
         document.getElementById("new-password").value = "";
       }
     } else {
-      showMsgById(msgId, "⚠ Błąd zapisu");
+      let detail = "";
+      try { detail = (await r.json()).error || ""; } catch(e) {}
+      showMsgById(msgId, `⚠ Błąd zapisu (${r.status}${detail ? ": " + detail : ""})`);
     }
   } catch(e) {
     const msgId = activeTab === "sport"    ? "sport-msg"
@@ -1215,242 +1146,8 @@ function onPhotoSourceChange() {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-// PRZYSTANKI (istniejąca logika — bez zmian)
-// ═════════════════════════════════════════════════════════════════════════════
-
-let MAX_BOLLARDS = 6;
-let MAX_ROWS     = 16;
-
-fetch("/api/board-config").then(r => r.json()).then(cfg => {
-  MAX_BOLLARDS = cfg.max_bollards ?? 6;
-  MAX_ROWS     = cfg.max_rows     ?? 16;
-  document.getElementById("board-bollards").value = MAX_BOLLARDS;
-  document.getElementById("board-rows").value     = MAX_ROWS;
-  renderSelected();
-});
-
-document.getElementById("board-bollards").addEventListener("input", e => {
-  MAX_BOLLARDS = parseInt(e.target.value, 10) || 6;
-  renderSelected();
-});
-document.getElementById("board-rows").addEventListener("input", e => {
-  MAX_ROWS = parseInt(e.target.value, 10) || 16;
-  renderSelected();
-});
-
-let searchResults  = [];
-let bollardResults = [];
-let selectedBollards = {{ current_config | safe }};
-let searchJob      = null;
-let selectedBollard = null;
-let selectedIdx    = -1;
-
-selectedBollards = selectedBollards.map(b => ({ ...b, rows: b.rows || 2 }));
-renderSelected();
-
-function onSearchType() {
-  clearTimeout(searchJob);
-  searchJob = setTimeout(doSearch, 400);
-}
-
-async function doSearch() {
-  const q = document.getElementById("inp-search").value.trim();
-  if (q.length < 2) {
-    document.getElementById("list-stops").innerHTML = "";
-    return;
-  }
-  document.getElementById("search-spinner").classList.remove("hidden");
-  try {
-    const r = await fetch(`/api/stops/search?q=${encodeURIComponent(q)}`);
-    searchResults = await r.json();
-    renderStops(searchResults);
-  } finally {
-    document.getElementById("search-spinner").classList.add("hidden");
-  }
-}
-
-function renderStops(stops) {
-  const ul = document.getElementById("list-stops");
-  ul.innerHTML = "";
-  if (!stops.length) { ul.innerHTML = "<li class='cfg-empty'>—</li>"; return; }
-  stops.forEach((s, i) => {
-    const li = document.createElement("li");
-    li.textContent = s.name;
-    li.onclick = () => { highlightList("list-stops", i); onStopClick(i); };
-    ul.appendChild(li);
-  });
-}
-
-async function onStopClick(idx) {
-  selectedBollard = null;
-  document.getElementById("list-bollards").innerHTML = "";
-  document.getElementById("search-spinner").classList.remove("hidden");
-  try {
-    const r = await fetch(`/api/stops/bollards?stop_name=${encodeURIComponent(searchResults[idx].name)}`);
-    bollardResults = await r.json();
-    renderBollards(bollardResults);
-  } finally {
-    document.getElementById("search-spinner").classList.add("hidden");
-  }
-}
-
-function renderBollards(bollards) {
-  const wrap = document.getElementById("list-bollards");
-  wrap.innerHTML = "";
-  if (!bollards.length) { wrap.innerHTML = "<div class='cfg-empty'>—</div>"; return; }
-
-  bollards.forEach((b, i) => {
-    const div = document.createElement("div");
-    div.className = "boll-card";
-
-    const lwd = b.lines_with_dirs || b.lines.map(l => ({ line: l, directions: [] }));
-    const linesHtml = lwd.map(ld => {
-      const dirs = ld.directions && ld.directions.length
-        ? `<span class="boll-line-dirs">${ld.directions.join(", ")}</span>`
-        : "";
-      return `<div class="boll-line-row">
-        <span class="boll-line-badge">${ld.line}</span>${dirs}
-      </div>`;
-    }).join("");
-
-    div.innerHTML = `
-      <div class="boll-card-header">
-        <span class="boll-card-symbol">${b.symbol}</span>
-      </div>
-      <div class="boll-card-lines">${linesHtml}</div>`;
-
-    div.onclick = () => {
-      selectedBollard = bollards[i];
-      document.querySelectorAll(".boll-card").forEach(c => c.classList.remove("active"));
-      div.classList.add("active");
-    };
-    wrap.appendChild(div);
-  });
-}
-
-function addBollard() {
-  if (!selectedBollard) { showMsg("Zaznacz słupek z listy."); return; }
-  if (selectedBollards.length >= MAX_BOLLARDS) {
-    showMsg(`Maksymalnie ${MAX_BOLLARDS} słupków.`); return;
-  }
-  if (selectedBollards.some(b => b.symbol === selectedBollard.symbol)) {
-    showMsg("Ten słupek jest już na liście."); return;
-  }
-  const totalRows = selectedBollards.reduce((s, b) => s + (b.rows || 2), 0);
-  const newRows = Math.min(2, MAX_ROWS - totalRows);
-  if (newRows < 1) { showMsg(`Osiągnięto limit ${MAX_ROWS} wierszy.`); return; }
-  selectedBollards.push({ ...selectedBollard, rows: newRows });
-  renderSelected();
-}
-
-function removeSelected() {
-  if (selectedIdx < 0) return;
-  selectedBollards.splice(selectedIdx, 1);
-  selectedIdx = -1;
-  renderSelected();
-}
-
-function moveUp() {
-  if (selectedIdx <= 0) return;
-  [selectedBollards[selectedIdx-1], selectedBollards[selectedIdx]] =
-  [selectedBollards[selectedIdx], selectedBollards[selectedIdx-1]];
-  selectedIdx--;
-  renderSelected();
-  highlightSelected(selectedIdx);
-}
-
-function moveDown() {
-  if (selectedIdx < 0 || selectedIdx >= selectedBollards.length-1) return;
-  [selectedBollards[selectedIdx], selectedBollards[selectedIdx+1]] =
-  [selectedBollards[selectedIdx+1], selectedBollards[selectedIdx]];
-  selectedIdx++;
-  renderSelected();
-  highlightSelected(selectedIdx);
-}
-
-function changeRows(idx, delta) {
-  const totalRows = selectedBollards.reduce((s, b) => s + (b.rows || 2), 0);
-  const cur = selectedBollards[idx].rows || 2;
-  const newVal = cur + delta;
-  if (newVal < 1 || newVal > 5) return;
-  if (delta > 0 && totalRows >= MAX_ROWS) {
-    showMsg(`Osiągnięto limit ${MAX_ROWS} wierszy.`); return;
-  }
-  selectedBollards[idx].rows = newVal;
-  renderSelected();
-  highlightSelected(idx);
-}
-
-function renderSelected() {
-  const wrap = document.getElementById("list-selected");
-  wrap.innerHTML = "";
-  const totalRows = selectedBollards.reduce((s, b) => s + (b.rows || 2), 0);
-
-  selectedBollards.forEach((b, i) => {
-    const card = document.createElement("div");
-    card.className = "sel-card" + (i === selectedIdx ? " active" : "");
-    card.onclick = () => { selectedIdx = i; highlightSelected(i); };
-
-    card.innerHTML = `
-      <div class="sel-card-main">
-        <span class="sel-card-num">${i+1}.</span>
-        <span class="sel-card-label">${b.label}</span>
-        <span class="sel-card-symbol">${b.symbol}</span>
-      </div>
-      <div class="sel-card-rows">
-        <button class="btn-rows" onclick="event.stopPropagation();changeRows(${i},-1)">−</button>
-        <span class="rows-val">${b.rows || 2} ${(b.rows||2)===1?'wiersz':((b.rows||2)<5?'wiersze':'wierszy')}</span>
-        <button class="btn-rows" onclick="event.stopPropagation();changeRows(${i},+1)">+</button>
-      </div>`;
-
-    wrap.appendChild(card);
-  });
-
-  const cnt = document.getElementById("cfg-count");
-  const rowsColor = totalRows >= MAX_ROWS ? "#e74c3c" : "#f5a623";
-  const bollColor = selectedBollards.length >= MAX_BOLLARDS ? "#e74c3c" : "#f5a623";
-  cnt.innerHTML = `<span style="color:${bollColor}">${selectedBollards.length}/${MAX_BOLLARDS} słupków</span>
-    · <span style="color:${rowsColor}">${totalRows}/${MAX_ROWS} wierszy</span>`;
-}
-
-function highlightSelected(idx) {
-  document.querySelectorAll(".sel-card").forEach((c, i) =>
-    c.classList.toggle("active", i === idx));
-}
-
-async function saveConfig() {
-  if (!selectedBollards.length) { showMsg("Dodaj co najmniej jeden słupek."); return; }
-  const r = await fetch("/api/config", {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify(selectedBollards),
-  });
-  if (!r.ok) { showMsg("Błąd zapisu."); return; }
-  await fetch("/api/board-settings", {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({ board: {
-      max_bollards: parseInt(document.getElementById("board-bollards").value, 10) || 6,
-      max_rows:     parseInt(document.getElementById("board-rows").value, 10)     || 16,
-    }}),
-  });
-  window.location.href = "/";
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
 // HELPERS
 // ═════════════════════════════════════════════════════════════════════════════
-
-function highlightList(id, idx) {
-  document.querySelectorAll(`#${id} li`).forEach((li, i) =>
-    li.classList.toggle("active", i === idx));
-}
-
-function showMsg(msg) {
-  const el = document.getElementById("cfg-msg");
-  el.textContent = msg;
-  setTimeout(() => { el.textContent = ""; }, 3000);
-}
 
 function showMsgById(id, msg) {
   const el = document.getElementById(id);

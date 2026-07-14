@@ -32,7 +32,6 @@ from sports import Sports
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger(__name__)
 
-CONFIG_FILE       = Path("config.json")
 BOARD_CONFIG_PATH = Path("board_config.json")
 BOARDS_PATH       = Path("boards.json")
 MAX_DEPARTURES_PER_STOP = 20
@@ -98,19 +97,6 @@ def verify_auth(credentials: HTTPBasicCredentials = Depends(_http_security)):
             headers={"WWW-Authenticate": 'Basic realm="PEKA Board Config"'},
         )
     return credentials
-
-
-def load_config() -> list[dict]:
-    if CONFIG_FILE.exists():
-        try:
-            return json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            pass
-    return []
-
-
-def save_config(data: list[dict]):
-    CONFIG_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 # ── Tablice ─────────────────────────────────────────────────────────────────────
@@ -290,24 +276,7 @@ async def theme_stream():
 
 @app.get("/config-page", response_class=HTMLResponse)
 async def config_page(request: Request, _auth=Depends(verify_auth)):
-    config = load_config()
-    return templates.TemplateResponse(request, "config.html", {
-        "current_config": json.dumps(config, ensure_ascii=False),
-    })
-
-
-@app.get("/api/config")
-async def api_get_config():
-    return load_config()
-
-
-@app.post("/api/config")
-async def api_set_config(request: Request, _auth=Depends(verify_auth)):
-    data = await request.json()
-    if not isinstance(data, list):
-        return JSONResponse({"error": "Oczekiwano listy bollardów"}, status_code=400)
-    save_config(data)
-    return {"ok": True, "count": len(data)}
+    return templates.TemplateResponse(request, "config.html", {})
 
 
 # ── Tablice (dashboard a'la HA) ────────────────────────────────────────────────
@@ -331,7 +300,11 @@ async def api_save_boards(request: Request, _auth=Depends(verify_auth)):
         "active": active,
         "boards": boards,
     }
-    save_boards(cfg)
+    try:
+        save_boards(cfg)
+    except OSError as e:
+        log.error("Błąd zapisu boards.json: %s", e)
+        return JSONResponse({"error": f"Nie można zapisać pliku: {e}"}, status_code=500)
     await _broadcast_boards({"type": "reload", "active": active})
     return {"ok": True, "count": len(boards), "active": active}
 
@@ -403,7 +376,6 @@ async def api_get_board_settings(_auth=Depends(verify_auth)):
         "calendar": cfg.get("calendar", {}),
         "synology": cfg.get("synology", {}),
         "weather":  cfg.get("weather",  {"lat": 52.4064, "lon": 16.9252}),
-        "board":    cfg.get("board",    {"max_bollards": 6, "max_rows": 16}),
         "theme":    cfg.get("theme",    {"dark_from": 21, "dark_until": 7}),
     }
 
@@ -420,15 +392,19 @@ async def api_save_board_settings(request: Request, _auth=Depends(verify_auth)):
         except Exception:
             pass
     # Nadpisz przesłane sekcje
-    for section in ("sports", "photos", "calendar", "synology", "weather", "board", "theme"):
+    for section in ("sports", "photos", "calendar", "synology", "weather", "theme"):
         if section in data:
             cfg[section] = data[section]
     # Hasło — tylko jeśli niepuste
     if data.get("config_password"):
         cfg["config_password"] = data["config_password"]
-    BOARD_CONFIG_PATH.write_text(
-        json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    try:
+        BOARD_CONFIG_PATH.write_text(
+            json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    except OSError as e:
+        log.error("Błąd zapisu board_config.json: %s", e)
+        return JSONResponse({"error": f"Nie można zapisać pliku: {e}"}, status_code=500)
     # Przeładuj wszystkie moduły
     try:
         photos.load_config()
@@ -547,16 +523,11 @@ async def api_board_config():
     if BOARD_CONFIG_PATH.exists():
         try:
             cfg = json.loads(BOARD_CONFIG_PATH.read_text(encoding="utf-8"))
-            board = cfg.get("board", {})
             photos_cfg = cfg.get("photos", {})
-            return {
-                "max_bollards":       int(board.get("max_bollards", 6)),
-                "max_rows":           int(board.get("max_rows", 16)),
-                "photo_interval_min": int(photos_cfg.get("photo_interval_min", 5)),
-            }
+            return {"photo_interval_min": int(photos_cfg.get("photo_interval_min", 5))}
         except Exception:
             pass
-    return {"max_bollards": 6, "max_rows": 16, "photo_interval_min": 5}
+    return {"photo_interval_min": 5}
 
 
 @app.get("/api/calendar")
