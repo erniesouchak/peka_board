@@ -3,6 +3,7 @@ boards.json
 config.json
 waste_cache.json
 gtfs_cache*.zip
+gtfs_static.db*
 synology_session.json
 calendar_cache.json
 weather_cache.json

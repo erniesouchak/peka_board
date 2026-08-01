@@ -131,7 +131,7 @@ async def _broadcast_boards(event: dict):
 async def lifespan(app: FastAPI):
     log.info("Startuję PEKA Board…")
     try:
-        gtfs_static.ensure_loaded()
+        await asyncio.to_thread(gtfs_static.ensure_loaded)
     except Exception as e:
         log.error("Błąd ładowania GTFS: %s", e)
     try:
@@ -177,9 +177,6 @@ async def _theme_watcher():
         log.debug("Theme watcher zatrzymany.")
 
 
-_gtfs_lock = asyncio.Lock()
-
-
 async def _gtfs_watcher():
     last_night_check: Optional[date] = None
     try:
@@ -193,10 +190,10 @@ async def _gtfs_watcher():
                                 <= gtfs_static._feed_end_date)):
                     log.info("Paczka GTFS wygasła — pobieram nową…")
                     gtfs_static._loaded = False
-                    async with _gtfs_lock:
-                        # Pobieranie + parsowanie trwa kilkanaście sekund — nie może
-                        # blokować event loopu, na którym żyją strumienie SSE.
-                        await asyncio.to_thread(gtfs_static.ensure_loaded)
+                    # Pobieranie + parsowanie trwa kilkanaście sekund — nie może
+                    # blokować event loopu, na którym żyją strumienie SSE.
+                    # Wykluczalność między wątkami zapewnia teraz GTFSStatic._build_lock.
+                    await asyncio.to_thread(gtfs_static.ensure_loaded)
                     log.info("Paczka GTFS zaktualizowana automatycznie.")
                 else:
                     log.debug("Paczka GTFS aktualna do %s.", gtfs_static._feed_end_date)
@@ -204,8 +201,7 @@ async def _gtfs_watcher():
                 # Nocna weryfikacja: raz na dobę, przy pierwszym ticku w oknie 03:00–04:59
                 now = datetime.now()
                 if 3 <= now.hour < 5 and last_night_check != today:
-                    async with _gtfs_lock:
-                        found_new = await asyncio.to_thread(gtfs_static.check_for_new_package)
+                    found_new = await asyncio.to_thread(gtfs_static.check_for_new_package)
                     last_night_check = today
                     if found_new:
                         log.info("GTFS: nocna weryfikacja — wgrano nową paczkę.")

@@ -15,6 +15,9 @@ Pliki w paczce ZIP:
 import csv
 import io
 import logging
+import os
+import sqlite3
+import threading
 import zipfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -29,6 +32,13 @@ CACHE_PATH      = Path("gtfs_cache.zip")
 CACHE_PREV_PATH = Path("gtfs_cache_prev.zip")
 VEHICLE_DICT_URL = "https://www.ztm.poznan.pl/pl/dla-deweloperow/getGtfsRtFile/?file=vehicle_dictionary.csv"
 
+# stop_times.txt (~1,1 mln wierszy) trzymamy w SQLite zamiast w RAM — na RPi
+# z 4GB RAM materializacja całego pliku jako listy dictów w Pythonie potrafiła
+# zająć >1GB i zawiesić serwis. DB_TMP_PATH budowana jest od zera przy każdym
+# przeładowaniu i podmieniana atomowo (os.replace) na DB_PATH dopiero po sukcesie.
+DB_PATH     = Path("gtfs_static.db")
+DB_TMP_PATH = Path("gtfs_static.db.new")
+
 
 class GTFSStatic:
     def __init__(self):
@@ -36,8 +46,8 @@ class GTFSStatic:
         self.stop_id_to_code: dict[str, str] = {}
         self.stop_id_to_name: dict[str, str] = {}
 
-        # stop_id → [ {trip_id, departure_time, arrival_time, stop_seq} ]
-        self.stop_times: dict[str, list[dict]] = {}
+        # stop_times.txt jest w SQLite (gtfs_static.db, tabela stop_times) —
+        # zbyt duże (~1,1 mln wierszy), by trzymać w RAM jako dict Pythona.
 
         # trip_id → {route_id, service_id, headsign, direction_id}
         self.trips: dict[str, dict] = {}
@@ -54,8 +64,11 @@ class GTFSStatic:
         # vehicle_id → {low_floor, air_conditioner, ramp, ticket_machine, usb}
         self.vehicles: dict[str, dict] = {}
 
-        # trip_id → {seq → stop_name}  (do wyświetlania "gdzie jest pojazd")
-        self.trip_stop_names: dict[str, dict[int, str]] = {}
+        # Fallback trip_id (bez prefiksu prev_) → {seq → stop_name} dla kursów
+        # nocnych — enrich_departures w gtfs_rt.py szuka po nieprefiksowanym
+        # id, więc te wpisy nie mogą trafić do tabeli stop_times pod prev_id.
+        # Rozmiar = liczba nocnych wpisów (setki-tysiące), nie problem pamięciowy.
+        self._overnight_trip_stop_names: dict[str, dict[int, str]] = {}
 
         # Kalendarz z poprzedniej paczki (dla kursów overnight)
         self.prev_calendar: dict[str, dict] = {}
@@ -69,29 +82,42 @@ class GTFSStatic:
         self._loaded = False
         self._current_package_url: Optional[str] = None
 
+        # Chroni budowę/podmianę bazy SQLite między wątkami OS (threadpool
+        # FastAPI dla sync endpointów + osobny wątek _gtfs_watcher) — w
+        # przeciwieństwie do asyncio.Lock, który nie chroni między wątkami.
+        self._build_lock = threading.Lock()
+
     # ── Pobieranie i ładowanie ────────────────────────────────────────────────
+
+    def _is_fresh(self, today: date) -> bool:
+        """Czy aktualnie załadowana paczka obejmuje dzisiejszą datę?"""
+        return bool(self._loaded
+                    and self._feed_end_date
+                    and self._feed_start_date
+                    and self._feed_start_date <= today <= self._feed_end_date)
 
     def ensure_loaded(self):
         """Załaduj dane jeśli brak lub paczka nie obejmuje dzisiaj."""
         today = date.today()
-        if (self._loaded
-                and self._feed_end_date
-                and self._feed_start_date
-                and self._feed_start_date <= today <= self._feed_end_date):
+        if self._is_fresh(today):
             return
-        log.info("Pobieram paczkę GTFS na %s…", today)
-        prev_url, curr_url = self._find_package_urls()
-        self._download_file(curr_url, CACHE_PATH)
-        if prev_url:
-            self._download_file(prev_url, CACHE_PREV_PATH)
-        else:
-            CACHE_PREV_PATH.unlink(missing_ok=True)
-        self._parse_zip()
-        self._load_vehicle_dict()
-        self._current_package_url = curr_url
-        self._loaded = True
-        log.info("GTFS załadowany. Ważny: %s – %s",
-                 self._feed_start_date, self._feed_end_date)
+        with self._build_lock:
+            # Inny wątek mógł już przeładować dane, zanim zdobyliśmy lock.
+            if self._is_fresh(today):
+                return
+            log.info("Pobieram paczkę GTFS na %s…", today)
+            prev_url, curr_url = self._find_package_urls()
+            self._download_file(curr_url, CACHE_PATH)
+            if prev_url:
+                self._download_file(prev_url, CACHE_PREV_PATH)
+            else:
+                CACHE_PREV_PATH.unlink(missing_ok=True)
+            self._parse_zip()
+            self._load_vehicle_dict()
+            self._current_package_url = curr_url
+            self._loaded = True
+            log.info("GTFS załadowany. Ważny: %s – %s",
+                     self._feed_start_date, self._feed_end_date)
 
     def check_for_new_package(self) -> bool:
         """Sprawdź, czy pojawiła się nowa paczka GTFS (inny URL niż aktualnie załadowana).
@@ -101,25 +127,26 @@ class GTFSStatic:
         Zwraca True jeśli załadowano nową paczkę, False jeśli nic się nie zmieniło.
         Błędy sieci propagują się do wywołującego.
         """
-        prev_url, curr_url = self._find_package_urls()
-        if not curr_url or curr_url == self._current_package_url:
-            log.debug("GTFS: nocna weryfikacja — brak nowej paczki (aktualna: %s).",
-                      self._current_package_url)
-            return False
+        with self._build_lock:
+            prev_url, curr_url = self._find_package_urls()
+            if not curr_url or curr_url == self._current_package_url:
+                log.debug("GTFS: nocna weryfikacja — brak nowej paczki (aktualna: %s).",
+                          self._current_package_url)
+                return False
 
-        log.info("GTFS: wykryto nową paczkę (%s), pobieram…", curr_url)
-        self._download_file(curr_url, CACHE_PATH)
-        if prev_url:
-            self._download_file(prev_url, CACHE_PREV_PATH)
-        else:
-            CACHE_PREV_PATH.unlink(missing_ok=True)
-        self._parse_zip()
-        self._load_vehicle_dict()
-        self._current_package_url = curr_url
-        self._loaded = True
-        log.info("GTFS: nowa paczka załadowana. Ważny: %s – %s",
-                 self._feed_start_date, self._feed_end_date)
-        return True
+            log.info("GTFS: wykryto nową paczkę (%s), pobieram…", curr_url)
+            self._download_file(curr_url, CACHE_PATH)
+            if prev_url:
+                self._download_file(prev_url, CACHE_PREV_PATH)
+            else:
+                CACHE_PREV_PATH.unlink(missing_ok=True)
+            self._parse_zip()
+            self._load_vehicle_dict()
+            self._current_package_url = curr_url
+            self._loaded = True
+            log.info("GTFS: nowa paczka załadowana. Ważny: %s – %s",
+                     self._feed_start_date, self._feed_end_date)
+            return True
 
     def _find_package_urls(self) -> tuple:
         """Znajdź URL paczki na dziś i poprzedniej (dla nocnych)."""
@@ -184,23 +211,66 @@ class GTFSStatic:
                 f.write(chunk)
         log.info("Zapisano %s (%.1f MB)", path, path.stat().st_size / 1e6)
 
-    def _parse_zip(self):
-        """Parsuj pliki CSV z ZIP-a. Dodatkowo doładuj nocne z poprzedniej paczki."""
-        with zipfile.ZipFile(CACHE_PATH) as zf:
-            log.debug("Pliki w ZIP: %s", zf.namelist())
-            self._parse_feed_info(zf)
-            self._parse_stops(zf)
-            self._parse_routes(zf)
-            self._parse_trips(zf)
-            self._parse_calendar(zf)
-            self._parse_calendar_dates(zf)
-            self._parse_stop_times(zf)
+    def _read_conn(self) -> sqlite3.Connection:
+        """Świeże połączenie SQLite do aktywnej bazy (per wywołanie, nie jedno
+        długożyjące połączenie) — dzięki temu każdy odczyt automatycznie widzi
+        najnowszy plik po atomowej podmianie w _parse_zip()."""
+        return sqlite3.connect(str(DB_PATH), timeout=5)
 
-        # Doładuj nocne kursy z poprzedniej paczki (godziny >= 24:00)
-        if CACHE_PREV_PATH.exists():
-            log.info("Doładowuję nocne kursy z poprzedniej paczki…")
-            self._merge_overnight_from_prev()
-            log.info("Nocne kursy doładowane.")
+    def _parse_zip(self):
+        """Parsuj pliki CSV z ZIP-a. Dodatkowo doładuj nocne z poprzedniej paczki.
+
+        stop_times.txt trafia do SQLite (DB_TMP_PATH), budowanej od zera i
+        podmienianej atomowo (os.replace) na DB_PATH dopiero po sukcesie —
+        w razie błędu w trakcie budowy działająca baza zostaje nietknięta.
+        """
+        DB_TMP_PATH.unlink(missing_ok=True)
+        conn = sqlite3.connect(str(DB_TMP_PATH))
+        try:
+            # Na czas bulk-loadu wyłączamy trwałość zapisu — DB_TMP_PATH i tak
+            # jest tymczasowa, liczy się tylko szybkość budowy.
+            conn.execute("PRAGMA journal_mode=OFF")
+            conn.execute("PRAGMA synchronous=OFF")
+            conn.execute("PRAGMA temp_store=MEMORY")
+            conn.execute("""
+                CREATE TABLE stop_times (
+                    stop_id   TEXT    NOT NULL,
+                    trip_id   TEXT    NOT NULL,
+                    arrival   TEXT    NOT NULL,
+                    departure TEXT    NOT NULL,
+                    seq       INTEGER NOT NULL,
+                    overnight INTEGER NOT NULL DEFAULT 0
+                )
+            """)
+
+            with zipfile.ZipFile(CACHE_PATH) as zf:
+                log.debug("Pliki w ZIP: %s", zf.namelist())
+                self._parse_feed_info(zf)
+                self._parse_stops(zf)
+                self._parse_routes(zf)
+                self._parse_trips(zf)
+                self._parse_calendar(zf)
+                self._parse_calendar_dates(zf)
+                self._parse_stop_times(zf, conn)
+
+            # Doładuj nocne kursy z poprzedniej paczki (godziny >= 24:00)
+            if CACHE_PREV_PATH.exists():
+                log.info("Doładowuję nocne kursy z poprzedniej paczki…")
+                self._merge_overnight_from_prev(conn)
+                log.info("Nocne kursy doładowane.")
+
+            conn.execute(
+                "CREATE INDEX idx_stop_times_stop_dep ON stop_times(stop_id, departure)")
+            conn.execute(
+                "CREATE INDEX idx_stop_times_trip_seq ON stop_times(trip_id, seq)")
+            conn.commit()
+            conn.close()
+        except Exception:
+            conn.close()
+            DB_TMP_PATH.unlink(missing_ok=True)
+            raise
+
+        os.replace(DB_TMP_PATH, DB_PATH)
 
     def _csv_reader(self, zf: zipfile.ZipFile, filename: str):
         """Otwórz plik CSV z ZIP-a jako DictReader."""
@@ -281,27 +351,45 @@ class GTFSStatic:
             exc  = int(row.get("exception_type", "1").strip())
             self.calendar_dates.setdefault(sid, {})[dt] = exc
 
-    def _parse_stop_times(self, zf: zipfile.ZipFile):
-        self.stop_times.clear()
-        self.trip_stop_names.clear()
-        for row in self._csv_reader(zf, "stop_times.txt"):
-            sid     = row["stop_id"].strip()
-            trip_id = row["trip_id"].strip()
-            seq     = int(row.get("stop_sequence", "0").strip())
-            self.stop_times.setdefault(sid, []).append({
-                "trip_id":   trip_id,
-                "arrival":   row.get("arrival_time",   "").strip(),
-                "departure": row.get("departure_time", "").strip(),
-                "seq":       seq,
-            })
-            # Buduj mapowanie trip_id → seq → stop_name
-            name = self.stop_id_to_name.get(sid, "")
-            if name:
-                self.trip_stop_names.setdefault(trip_id, {})[seq] = name
+    def _parse_stop_times(self, zf: zipfile.ZipFile, conn: sqlite3.Connection):
+        """Strumieniowo wczytaj stop_times.txt i wstaw do SQLite.
 
-        # Sortuj po godzinie odjazdu
-        for sid in self.stop_times:
-            self.stop_times[sid].sort(key=lambda x: x["departure"])
+        Bez materializacji całego pliku w RAM: czytamy wiersz po wierszu
+        z ZIP-a i wstawiamy batchami (executemany), żeby nie trzymać
+        ~1,1 mln dictów na raz jak dawniej.
+        """
+        self._overnight_trip_stop_names.clear()
+        BATCH_SIZE = 8000
+        batch: list[tuple] = []
+        with zf.open("stop_times.txt") as raw:
+            text = io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")
+            for row in csv.DictReader(text):
+                sid     = row["stop_id"].strip()
+                trip_id = row["trip_id"].strip()
+                seq     = int(row.get("stop_sequence", "0").strip())
+                batch.append((
+                    sid,
+                    trip_id,
+                    row.get("arrival_time",   "").strip(),
+                    row.get("departure_time", "").strip(),
+                    seq,
+                    0,
+                ))
+                if len(batch) >= BATCH_SIZE:
+                    conn.executemany(
+                        "INSERT INTO stop_times "
+                        "(stop_id, trip_id, arrival, departure, seq, overnight) "
+                        "VALUES (?, ?, ?, ?, ?, ?)",
+                        batch,
+                    )
+                    batch.clear()
+            if batch:
+                conn.executemany(
+                    "INSERT INTO stop_times "
+                    "(stop_id, trip_id, arrival, departure, seq, overnight) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    batch,
+                )
 
     def _load_vehicle_dict(self):
         """Pobierz i załaduj słownik pojazdów."""
@@ -388,61 +476,69 @@ class GTFSStatic:
             log.warning("Nieznany stop_code: %s", stop_code)
             return []
 
-        times = self.stop_times.get(stop_id, [])
         results = []
 
-        for st in times:
-            dep = st["departure"]
-            if not dep:
-                continue
+        conn = self._read_conn()
+        try:
+            cur = conn.execute(
+                "SELECT trip_id, arrival, departure, seq, overnight "
+                "FROM stop_times WHERE stop_id = ? AND departure >= ? "
+                "ORDER BY departure",
+                (stop_id, now_str),
+            )
+            for trip_id, arrival, dep, seq, overnight in cur:
+                if not dep:
+                    continue
 
-            trip = self.trips.get(st["trip_id"])
-            if not trip:
-                continue
+                trip = self.trips.get(trip_id)
+                if not trip:
+                    continue
 
-            # Kursy nocne (overnight=True) startowały wczoraj
-            is_overnight = st.get("overnight", False)
-            if is_overnight:
-                continue  # linie nocne bez RT — filtrowane do czasu właściwego rozwiązania
-            check_date = today - timedelta(days=1) if is_overnight else today
+                # Kursy nocne (overnight=True) startowały wczoraj
+                is_overnight = bool(overnight)
+                if is_overnight:
+                    continue  # linie nocne bez RT — filtrowane do czasu właściwego rozwiązania
+                check_date = today - timedelta(days=1) if is_overnight else today
 
-            if is_overnight:
-                active = self.is_service_active_prev(trip["service_id"], check_date)
-            else:
-                active = self.is_service_active(trip["service_id"], check_date)
+                if is_overnight:
+                    active = self.is_service_active_prev(trip["service_id"], check_date)
+                else:
+                    active = self.is_service_active(trip["service_id"], check_date)
 
-            if not active:
-                continue
+                if not active:
+                    continue
 
-            # GTFS pozwala na godziny >24:00 dla kursów po północy
-            # Dla overnight używamy wczoraj jako base_date
-            dep_norm, dep_date = self._normalize_time(dep, check_date)
+                # GTFS pozwala na godziny >24:00 dla kursów po północy
+                # Dla overnight używamy wczoraj jako base_date
+                dep_norm, dep_date = self._normalize_time(dep, check_date)
 
-            # Odrzuć kursy które już minęły
-            if dep_date == today and dep_norm < now_str:
-                continue
-            if dep_date < today:
-                continue
+                # Odrzuć kursy które już minęły
+                if dep_date == today and dep_norm < now_str:
+                    continue
+                if dep_date < today:
+                    continue
 
-            line = self.routes.get(trip["route_id"], "?")
-            # Dla overnight oblicz rzeczywistą godzinę (np. 26:33 → 02:33)
-            sched_display = dep_norm[:5] if is_overnight else dep[:5]
-            results.append({
-                "trip_id":                st["trip_id"],
-                "line":                   line,
-                "direction":              trip["headsign"],
-                "scheduled_departure":    dep,
-                "scheduled_departure_str": sched_display,
-                "seq":                    st["seq"],
-                "vehicle_id":             "",
-                "vehicle_info":           {},
-                "delay_seconds":          None,
-                "realtime":               False,
-                "overnight":              is_overnight,  # True/False dla wszystkich
-            })
+                line = self.routes.get(trip["route_id"], "?")
+                # Dla overnight oblicz rzeczywistą godzinę (np. 26:33 → 02:33)
+                sched_display = dep_norm[:5] if is_overnight else dep[:5]
+                results.append({
+                    "trip_id":                trip_id,
+                    "line":                   line,
+                    "direction":              trip["headsign"],
+                    "scheduled_departure":    dep,
+                    "scheduled_departure_str": sched_display,
+                    "seq":                    seq,
+                    "vehicle_id":             "",
+                    "vehicle_info":           {},
+                    "delay_seconds":          None,
+                    "realtime":               False,
+                    "overnight":              is_overnight,  # True/False dla wszystkich
+                })
 
-            if len(results) >= limit * 10:  # bezpieczny limit górny
-                break
+                if len(results) >= limit * 10:  # bezpieczny limit górny
+                    break
+        finally:
+            conn.close()
 
         # Sortuj po rzeczywistej godzinie odjazdu
         # Nocne (26:33 → 02:33 następnego dnia) muszą być przed kursami rannymi (06:00)
@@ -465,10 +561,10 @@ class GTFSStatic:
         # Teraz odetnij do limitu
         return results[:limit]
 
-    def _merge_overnight_from_prev(self):
+    def _merge_overnight_from_prev(self, conn: sqlite3.Connection):
         """
         Z poprzedniej paczki GTFS załaduj tylko kursy nocne (departure >= 24:00).
-        Dodaj je do istniejących stop_times, trips i routes.
+        Dodaj je do istniejących stop_times (SQLite), trips i routes.
         """
         with zipfile.ZipFile(CACHE_PREV_PATH) as zf:
             # Trips z poprzedniej paczki
@@ -523,95 +619,115 @@ class GTFSStatic:
             self.prev_calendar_dates = prev_cal_dates
 
             # Indeks bieżącej paczki: (route_short_name, stop_id, departure_time) → trip_id
-            # Służy do mapowania prev_trip_id → current_trip_id dla RT lookupów
+            # Służy do mapowania prev_trip_id → current_trip_id dla RT lookupów.
+            # Budowany zapytaniem SQL do już wgranej tabeli stop_times (bieżąca
+            # paczka jest w niej w całości), zamiast iteracji po RAM-dict.
             current_index: dict[tuple, str] = {}
-            for sid2, times in self.stop_times.items():
-                for st in times:
-                    ct = self.trips.get(st["trip_id"])
-                    if not ct:
-                        continue
-                    line2 = self.routes.get(ct["route_id"], "")
-                    dep2  = st.get("departure", "")
-                    try:
-                        h2 = int(dep2.split(":")[0])
-                    except (ValueError, IndexError):
-                        continue
-                    if h2 >= 24:
-                        current_index[(line2, sid2, dep2)] = st["trip_id"]
+            cur = conn.execute(
+                "SELECT stop_id, departure, trip_id FROM stop_times "
+                "WHERE departure >= '24:00:00'"
+            )
+            for sid2, dep2, trip_id2 in cur:
+                ct = self.trips.get(trip_id2)
+                if not ct:
+                    continue
+                line2 = self.routes.get(ct["route_id"], "")
+                try:
+                    h2 = int(dep2.split(":")[0])
+                except (ValueError, IndexError):
+                    continue
+                if h2 >= 24:
+                    current_index[(line2, sid2, dep2)] = trip_id2
 
             self._overnight_trip_map = {}
 
             added = 0
-            for row in self._csv_reader(zf, "stop_times.txt"):
-                dep = row.get("departure_time", "").strip()
-                if not dep:
-                    continue
+            batch: list[tuple] = []
+            BATCH_SIZE = 2000
 
-                # Tylko kursy po północy (>= 24:00)
-                try:
-                    h = int(dep.split(":")[0])
-                except ValueError:
-                    continue
-                if h < 24:
-                    continue
-
-                trip_id = row["trip_id"].strip()
-                trip    = prev_trips.get(trip_id)
-                if not trip:
-                    continue
-
-                # Sprawdź czy kurs był aktywny wczoraj
-                service_id = trip["service_id"]
-                date_str   = yesterday.strftime("%Y%m%d")
-                dow        = yesterday.weekday()
-
-                exc = prev_cal_dates.get(service_id, {}).get(date_str)
-                if exc == 2:
-                    continue
-                if exc != 1:
-                    cal = prev_calendar.get(service_id)
-                    if not cal:
-                        continue
-                    if not (cal["start"] <= yesterday <= cal["end"]
-                            and dow in cal["days"]):
+            with zf.open("stop_times.txt") as raw:
+                text = io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")
+                for row in csv.DictReader(text):
+                    dep = row.get("departure_time", "").strip()
+                    # Filtr na surowym stringu wiersza CSV, od razu po odczycie
+                    # departure_time, PRZED zbudowaniem czegokolwiek innego —
+                    # eliminuje materializację >99% wierszy (dziennych), które
+                    # i tak są odrzucane. Bezpieczne porównanie stringowe: godziny
+                    # GTFS w tej paczce mają zawsze 2-cyfrowe HH.
+                    if not dep or dep < "24:00:00":
                         continue
 
-                # Dodaj trip i route do głównych słowników (z prefiksem prev_)
-                prefixed_trip_id = f"prev_{trip_id}"
-                if prefixed_trip_id not in self.trips:
-                    self.trips[prefixed_trip_id] = trip
-                    route_id = trip["route_id"]
-                    if route_id not in self.routes:
-                        self.routes[route_id] = prev_routes.get(route_id, "?")
+                    trip_id = row["trip_id"].strip()
+                    trip    = prev_trips.get(trip_id)
+                    if not trip:
+                        continue
 
-                # Dodaj stop_time
-                sid     = row["stop_id"].strip()
-                seq_val = int(row.get("stop_sequence", "0").strip())
-                self.stop_times.setdefault(sid, []).append({
-                    "trip_id":   prefixed_trip_id,
-                    "arrival":   row.get("arrival_time", "").strip(),
-                    "departure": dep,
-                    "seq":       seq_val,
-                    "overnight": True,
-                })
-                # Populuj trip_stop_names pod oryginalnym trip_id (bez prev_)
-                # bo enrich_departures szuka po rt_trip_id = stripped trip_id
-                stop_name = self.stop_id_to_name.get(sid, "")
-                if stop_name:
-                    self.trip_stop_names.setdefault(trip_id, {})[seq_val] = stop_name
+                    # Sprawdź czy kurs był aktywny wczoraj
+                    service_id = trip["service_id"]
+                    date_str   = yesterday.strftime("%Y%m%d")
+                    dow        = yesterday.weekday()
 
-                # Mapuj prev_trip_id → current trip_id po (linia, stop, godzina)
-                if prefixed_trip_id not in self._overnight_trip_map:
-                    line_prev = prev_routes.get(trip["route_id"], "")
-                    mapped_id = current_index.get((line_prev, sid, dep))
-                    if mapped_id:
-                        self._overnight_trip_map[prefixed_trip_id] = mapped_id
+                    exc = prev_cal_dates.get(service_id, {}).get(date_str)
+                    if exc == 2:
+                        continue
+                    if exc != 1:
+                        cal = prev_calendar.get(service_id)
+                        if not cal:
+                            continue
+                        if not (cal["start"] <= yesterday <= cal["end"]
+                                and dow in cal["days"]):
+                            continue
 
-                added += 1
+                    # Dodaj trip i route do głównych słowników (z prefiksem prev_)
+                    prefixed_trip_id = f"prev_{trip_id}"
+                    if prefixed_trip_id not in self.trips:
+                        self.trips[prefixed_trip_id] = trip
+                        route_id = trip["route_id"]
+                        if route_id not in self.routes:
+                            self.routes[route_id] = prev_routes.get(route_id, "?")
 
-        # Posortuj ponownie po doładowaniu
-        for sid in self.stop_times:
-            self.stop_times[sid].sort(key=lambda x: x["departure"])
+                    # Dodaj stop_time
+                    sid     = row["stop_id"].strip()
+                    seq_val = int(row.get("stop_sequence", "0").strip())
+                    batch.append((
+                        sid,
+                        prefixed_trip_id,
+                        row.get("arrival_time", "").strip(),
+                        dep,
+                        seq_val,
+                        1,
+                    ))
+                    if len(batch) >= BATCH_SIZE:
+                        conn.executemany(
+                            "INSERT INTO stop_times "
+                            "(stop_id, trip_id, arrival, departure, seq, overnight) "
+                            "VALUES (?, ?, ?, ?, ?, ?)",
+                            batch,
+                        )
+                        batch.clear()
+
+                    # Populuj fallback pod oryginalnym trip_id (bez prev_) —
+                    # enrich_departures w gtfs_rt.py szuka po rt_trip_id = stripped trip_id
+                    stop_name = self.stop_id_to_name.get(sid, "")
+                    if stop_name:
+                        self._overnight_trip_stop_names.setdefault(trip_id, {})[seq_val] = stop_name
+
+                    # Mapuj prev_trip_id → current trip_id po (linia, stop, godzina)
+                    if prefixed_trip_id not in self._overnight_trip_map:
+                        line_prev = prev_routes.get(trip["route_id"], "")
+                        mapped_id = current_index.get((line_prev, sid, dep))
+                        if mapped_id:
+                            self._overnight_trip_map[prefixed_trip_id] = mapped_id
+
+                    added += 1
+
+                if batch:
+                    conn.executemany(
+                        "INSERT INTO stop_times "
+                        "(stop_id, trip_id, arrival, departure, seq, overnight) "
+                        "VALUES (?, ?, ?, ?, ?, ?)",
+                        batch,
+                    )
 
         log.info("Dodano %d nocnych wpisów stop_times, zmapowano %d trip_idów do bieżącej paczki",
                  added, len(self._overnight_trip_map))
@@ -629,10 +745,30 @@ class GTFSStatic:
 
     def get_stop_name_at_seq(self, trip_id: str, seq: int) -> str:
         """Zwróć nazwę przystanku dla danego kursu i sekwencji."""
-        stops = self.trip_stop_names.get(trip_id, {})
+        conn = self._read_conn()
+        try:
+            row = conn.execute(
+                "SELECT stop_id FROM stop_times WHERE trip_id = ? AND seq <= ? "
+                "ORDER BY seq DESC LIMIT 1",
+                (trip_id, seq),
+            ).fetchone()
+            if row is None:
+                row = conn.execute(
+                    "SELECT stop_id FROM stop_times WHERE trip_id = ? "
+                    "ORDER BY seq ASC LIMIT 1",
+                    (trip_id,),
+                ).fetchone()
+            if row is not None:
+                return self.stop_id_to_name.get(row[0], "")
+        finally:
+            conn.close()
+
+        # Trip_id nieznane SQL-owi (np. prefiksowany prev_ kurs nocny, którego
+        # trip_stop_names żyje tylko w RAM pod nieprefiksowanym id) —
+        # dokładnie ten sam algorytm co dawniej na self.trip_stop_names.
+        stops = self._overnight_trip_stop_names.get(trip_id, {})
         if not stops:
             return ""
-        # Jeśli dokładna sekwencja nie istnieje, weź najbliższą mniejszą
         if seq in stops:
             return stops[seq]
         lower = [s for s in stops if s <= seq]
@@ -663,48 +799,58 @@ class GTFSStatic:
         """
         self.ensure_loaded()
         results = []
-        for code, sid in self.stop_code_to_id.items():
-            name = self.stop_id_to_name.get(sid, "")
-            if name != stop_name:
-                continue
-
-            # Dla każdej linii zbierz unikalne kierunki
-            line_directions: dict[str, set] = {}
-            for st in self.stop_times.get(sid, []):
-                trip = self.trips.get(st["trip_id"])
-                if not trip:
+        conn = self._read_conn()
+        try:
+            for code, sid in self.stop_code_to_id.items():
+                name = self.stop_id_to_name.get(sid, "")
+                if name != stop_name:
                     continue
-                line = self.routes.get(trip["route_id"], "")
-                if not line:
-                    continue
-                headsign = trip["headsign"]
-                if headsign:
-                    line_directions.setdefault(line, set()).add(headsign)
 
-            # Zbuduj listę linii z kierunkami
-            lines_with_dirs = []
-            for line in sorted(line_directions.keys(), key=lambda x: (len(x), x)):
-                dirs = sorted(line_directions[line])
-                lines_with_dirs.append({
-                    "line":       line,
-                    "directions": dirs[:3],  # max 3 kierunki per linia
+                trip_ids = [
+                    row[0] for row in
+                    conn.execute("SELECT trip_id FROM stop_times WHERE stop_id = ?", (sid,))
+                ]
+
+                # Jedna pętla po Pythonie buduje naraz line_directions (unikalne
+                # kierunki per linia) i all_dirs (częstość headsignów, bez
+                # DISTINCT — duplikaty trip_id są tu zamierzone, liczą się do
+                # wyboru najczęstszego kierunku).
+                line_directions: dict[str, set] = {}
+                all_dirs: dict[str, int] = {}
+                for trip_id in trip_ids:
+                    trip = self.trips.get(trip_id)
+                    if not trip:
+                        continue
+                    headsign = trip["headsign"]
+                    if headsign:
+                        all_dirs[headsign] = all_dirs.get(headsign, 0) + 1
+                    line = self.routes.get(trip["route_id"], "")
+                    if not line:
+                        continue
+                    if headsign:
+                        line_directions.setdefault(line, set()).add(headsign)
+
+                # Zbuduj listę linii z kierunkami
+                lines_with_dirs = []
+                for line in sorted(line_directions.keys(), key=lambda x: (len(x), x)):
+                    dirs = sorted(line_directions[line])
+                    lines_with_dirs.append({
+                        "line":       line,
+                        "directions": dirs[:3],  # max 3 kierunki per linia
+                    })
+
+                # Główny kierunek (najczęstszy headsign)
+                direction = max(all_dirs, key=all_dirs.get) if all_dirs else "—"
+
+                results.append({
+                    "symbol":            code,
+                    "stop_name":         stop_name,
+                    "direction":         direction,
+                    "label":             f"{stop_name} → {direction}",
+                    "lines":             [l["line"] for l in lines_with_dirs][:8],
+                    "lines_with_dirs":   lines_with_dirs[:8],
                 })
-
-            # Główny kierunek (najczęstszy headsign)
-            all_dirs: dict[str, int] = {}
-            for st in self.stop_times.get(sid, []):
-                trip = self.trips.get(st["trip_id"])
-                if trip and trip["headsign"]:
-                    all_dirs[trip["headsign"]] = all_dirs.get(trip["headsign"], 0) + 1
-            direction = max(all_dirs, key=all_dirs.get) if all_dirs else "—"
-
-            results.append({
-                "symbol":            code,
-                "stop_name":         stop_name,
-                "direction":         direction,
-                "label":             f"{stop_name} → {direction}",
-                "lines":             [l["line"] for l in lines_with_dirs][:8],
-                "lines_with_dirs":   lines_with_dirs[:8],
-            })
+        finally:
+            conn.close()
 
         return sorted(results, key=lambda x: x["symbol"])
