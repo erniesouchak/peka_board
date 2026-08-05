@@ -49,9 +49,10 @@ ESPN_SOC_LEAGUES = "https://site.api.espn.com/apis/site/v2/leagues/dropdown?spor
 SCORES_CACHE_TTL  = 120    # 2 minuty dla wyników
 LEAGUES_CACHE_TTL = 86400  # 24h dla listy lig (rzadko się zmienia)
 
+# BEZ User-Agent — Akamai (CDN ESPN) zwraca 403 dla podszytych UA przeglądarki;
+# domyślny UA python-requests przechodzi (zweryfikowane 2026-08-05).
 HEADERS = {
     "Accept-Encoding": "identity",
-    "User-Agent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36",
 }
 
 
@@ -149,9 +150,26 @@ class Sports:
         try:
             r = requests.get(url, headers=HEADERS, timeout=10)
             content = r.content
+            # Status sprawdzamy PRZED gzip-decompress — gzipnięte/ucięte ciało
+            # błędu potrafi wysypać gzip.decompress i zgubić diagnostykę statusu.
+            if r.status_code != 200:
+                log.warning(
+                    "ESPN: status %s dla %s (content-type=%s, len=%d): %s",
+                    r.status_code, url[-40:], r.headers.get("Content-Type", "?"),
+                    len(content), content[:120].decode("utf-8", errors="replace"),
+                )
+                return None
             if content[:2] == b'\x1f\x8b':
                 content = gzip.decompress(content)
-            return json.loads(content)
+            try:
+                return json.loads(content)
+            except Exception:
+                log.warning(
+                    "ESPN: nieprawidłowy JSON mimo status %s dla %s (content-type=%s, len=%d): %s",
+                    r.status_code, url[-40:], r.headers.get("Content-Type", "?"),
+                    len(content), content[:120].decode("utf-8", errors="replace"),
+                )
+                return None
         except Exception as e:
             log.warning("ESPN: błąd %s: %s", url[-40:], e)
             return None
@@ -389,15 +407,15 @@ class Sports:
         if self._scores_cache and now - self._scores_fetch_ts < SCORES_CACHE_TTL:
             return self._scores_cache
 
-        result = {}
+        raw: dict[str, Optional[dict]] = {}
 
         if self._nfl_team:
-            result["nfl"] = self._fetch_scores(
+            raw["nfl"] = self._fetch_scores(
                 ESPN_NFL_SCO, self._nfl_team, "nfl"
             )
 
         if self._mlb_team:
-            result["mlb"] = self._fetch_scores_with_history(
+            raw["mlb"] = self._fetch_scores_with_history(
                 ESPN_MLB_SCO, self._mlb_team, "mlb"
             )
 
@@ -408,37 +426,57 @@ class Sports:
             date_to   = (today + timedelta(days=30)).strftime("%Y%m%d")
             url = ESPN_SOC_SCO.format(league=sc["league"]) + f"?dates={date_from}-{date_to}"
             key = sc["league"]
-            result[key] = self._fetch_scores(url, sc["team"], "soccer")
+            raw[key] = self._fetch_scores(url, sc["team"], "soccer")
+
+        # Całkowita porażka transportowa (wszystkie ligi None) — trzymaj stary cache
+        # zamiast gasić UI, ale odśwież znacznik czasu, żeby nie było retry-burst
+        # przy każdym odpytaniu frontendu.
+        if raw and all(v is None for v in raw.values()) and self._scores_cache:
+            self._scores_fetch_ts = now
+            return self._scores_cache
+
+        result = {k: (v or {}) for k, v in raw.items()}
 
         self._scores_cache    = result
         self._scores_fetch_ts = now
         return result
 
-    def _fetch_scores_with_history(self, base_url: str, team_name: str, sport: str) -> dict:
-        """Pobierz wyniki z historią — szuka wstecz jeśli brak ostatniego meczu."""
+    def _fetch_scores_with_history(self, base_url: str, team_name: str, sport: str) -> Optional[dict]:
+        """Pobierz wyniki z historią — szuka wstecz jeśli brak ostatniego meczu.
+
+        None = bazowy fetch padł transportowo (nie ma sensu młócić backfillu).
+        """
         from datetime import datetime, timedelta
 
         # Najpierw spróbuj bieżący scoreboard
         result = self._fetch_scores(base_url, team_name, sport)
+        if result is None:
+            return None
 
-        # Jeśli brak ostatniego meczu — szukaj wstecz
+        # Jeśli brak ostatniego meczu — szukaj wstecz (tylko gdy bazowy fetch się udał)
         if not result.get("last"):
             today = datetime.now()
             for days_back in range(1, 8):
                 check_date = (today - timedelta(days=days_back)).strftime("%Y%m%d")
                 url = f"{base_url}?dates={check_date}"
                 hist = self._fetch_scores(url, team_name, sport)
+                if hist is None:
+                    # błąd transportu — przerwij, nie młóć kolejnych dni w blokadzie
+                    break
                 if hist.get("last"):
                     result["last"] = hist["last"]
                     break
 
         return result
 
-    def _fetch_scores(self, url: str, team_name: str, sport: str) -> dict:
-        """Pobierz ostatni i następny mecz drużyny."""
+    def _fetch_scores(self, url: str, team_name: str, sport: str) -> Optional[dict]:
+        """Pobierz ostatni i następny mecz drużyny.
+
+        None = błąd transportu/parsowania (odróżnij od poprawnej odpowiedzi bez meczów).
+        """
         data = self._espn_get(url)
-        if not data:
-            return {}
+        if data is None:
+            return None
         try:
             events = data.get("events", [])
             last  = None
@@ -517,7 +555,7 @@ class Sports:
             return {"last": last, "next": next_}
         except Exception as e:
             log.warning("Sports scores błąd %s: %s", url[-40:], e)
-            return {}
+            return None
 
     @property
     def is_configured(self) -> bool:
