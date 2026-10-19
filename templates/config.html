@@ -505,6 +505,19 @@
         </div>
       </div>
 
+      <!-- Harmonogram wywozów -->
+      <div class="settings-section">
+        <div class="settings-section-title">Harmonogram wywozów</div>
+        <div id="waste-info" style="font-size:0.85rem;color:var(--dim)">…</div>
+        <div class="settings-row">
+          <button class="btn-dyn-add" onclick="refreshWaste()">Pobierz ponownie</button>
+          <span id="waste-msg" style="font-size:0.85rem"></span>
+        </div>
+        <div style="font-size:0.75rem;color:var(--dim)">
+          Źródło jest sprawdzane automatycznie co 7 dni; ten przycisk wymusza sprawdzenie od razu
+        </div>
+      </div>
+
       <!-- Motyw -->
       <div class="settings-section">
         <div class="settings-section-title">Motyw — godziny trybu ciemnego</div>
@@ -1148,6 +1161,29 @@ function onPhotoSourceChange() {
 // ═════════════════════════════════════════════════════════════════════════════
 // HELPERS
 // ═════════════════════════════════════════════════════════════════════════════
+
+async function loadWasteInfo() {
+  try {
+    const s = await (await fetch("/api/waste/status")).json();
+    document.getElementById("waste-info").textContent =
+      `Zmiana danych: ${s.loaded_at || "—"} · sprawdzono: ${s.checked_at || "—"} · dni z wywozem: ${s.days}`;
+  } catch (_) {}
+}
+
+async function refreshWaste() {
+  showMsgById("waste-msg", "Pobieram…");
+  try {
+    const r = await fetch("/api/waste/refresh", {method: "POST"});
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    showMsgById("waste-msg", !d.ok ? "Błąd — zostawiono stare dane"
+                           : d.changed ? "Zmieniono ✓" : "Bez zmian ✓");
+    loadWasteInfo();
+  } catch (e) {
+    showMsgById("waste-msg", "Błąd: " + e.message);
+  }
+}
+loadWasteInfo();
 
 function showMsgById(id, msg) {
   const el = document.getElementById(id);

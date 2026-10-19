@@ -664,9 +664,22 @@ def api_waste():
         return JSONResponse({"error": str(e)}, status_code=500)
 
 
+@app.get("/api/waste/status")
+def api_waste_status():
+    return waste_schedule.status()
+
+
+@app.post("/api/waste/refresh")
+async def api_waste_refresh(_auth=Depends(verify_auth)):
+    """Wymuś ponowne pobranie harmonogramu wywozów ze źródła."""
+    return await asyncio.to_thread(waste_schedule.refresh, "V")
+
+
 @app.get("/api/status")
 async def api_status():
     return {
+        "waste_loaded_at":  waste_schedule.status()["loaded_at"],
+        "waste_checked_at": waste_schedule.status()["checked_at"],
         "gtfs_valid_from":  str(gtfs_static._feed_start_date or "—"),
         "gtfs_valid_until": str(gtfs_static._feed_end_date   or "—"),
         "gtfs_loaded":      gtfs_static._loaded,

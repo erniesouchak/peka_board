@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 SCHEDULE_URL   = "https://kom-lub.com.pl/aktualny-harmonogram-wywozow/"
 CACHE_PATH     = Path("waste_cache.json")
 CACHE_TTL_DAYS = 80
+CHECK_INTERVAL_DAYS = 7   # jak często sprawdzać źródło pod kątem korekt
 
 # Mapowanie nagłówków kolumn → typ odpadu
 WASTE_TYPES = {
@@ -54,53 +55,91 @@ class WasteSchedule:
     def __init__(self):
         self._schedule: dict = {}   # date_str → [waste_type, ...]
         self._loaded = False
-        self._loaded_at: Optional[date] = None
+        self._loaded_at: Optional[date] = None   # ostatnia zmiana danych
+        self._checked_at: Optional[date] = None  # ostatnia weryfikacja ze źródłem
 
     def ensure_loaded(self, rejon: str = "V"):
-        """Załaduj dane jeśli brak lub cache starszy niż 80 dni."""
-        if self._loaded and self._loaded_at:
-            if (date.today() - self._loaded_at).days < CACHE_TTL_DAYS:
-                return
+        """Załaduj dane jeśli brak lub cache starszy niż 80 dni; co 7 dni sprawdź źródło."""
+        today = date.today()
 
-        # Spróbuj z cache
-        if CACHE_PATH.exists():
-            try:
-                data = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
-                loaded_at = datetime.fromisoformat(data.get("loaded_at", "2000-01-01")).date()
-                if (date.today() - loaded_at).days < CACHE_TTL_DAYS:
-                    self._schedule = data.get("schedule", {})
-                    self._loaded_at = loaded_at
-                    self._loaded = True
-                    log.info("Harmonogram wywozów z cache (rejon %s)", rejon)
-                    return
-            except Exception as e:
-                log.warning("Błąd odczytu cache harmonogramu: %s", e)
+        if not (self._loaded and self._loaded_at):
+            self._load_cache(rejon)
+
+        if self._loaded and self._loaded_at:
+            if (today - self._loaded_at).days >= CACHE_TTL_DAYS:
+                self._fetch_and_parse(rejon)
+            elif (today - (self._checked_at or self._loaded_at)).days >= CHECK_INTERVAL_DAYS:
+                self._fetch_and_parse(rejon)
+            return
 
         log.info("Pobieram harmonogram wywozów dla rejonu %s…", rejon)
         self._fetch_and_parse(rejon)
 
-    def _fetch_and_parse(self, rejon: str):
+    def _load_cache(self, rejon: str):
+        if not CACHE_PATH.exists():
+            return
+        try:
+            data = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+            loaded_at = datetime.fromisoformat(data.get("loaded_at", "2000-01-01")).date()
+            checked_at = datetime.fromisoformat(
+                data.get("checked_at", loaded_at.isoformat())).date()
+            self._schedule = data.get("schedule", {})
+            self._loaded_at = loaded_at
+            self._checked_at = checked_at
+            self._loaded = True
+            log.info("Harmonogram wywozów z cache (rejon %s)", rejon)
+        except Exception as e:
+            log.warning("Błąd odczytu cache harmonogramu: %s", e)
+
+    def _fetch_and_parse(self, rejon: str) -> bool:
+        """Pobierz i sparsuj. Przy błędzie zostawia stare dane. Zwraca True gdy pobranie się udało."""
         try:
             r = requests.get(SCHEDULE_URL, timeout=15,
                              headers={"User-Agent": "Mozilla/5.0"})
             r.raise_for_status()
             soup = BeautifulSoup(r.text, "html.parser")
-            self._schedule = self._parse(soup, rejon)
-            self._loaded_at = date.today()
-            self._loaded = True
-
-            # Zapisz cache
-            CACHE_PATH.write_text(json.dumps({
-                "loaded_at": self._loaded_at.isoformat(),
-                "rejon":     rejon,
-                "schedule":  self._schedule,
-            }, ensure_ascii=False, indent=2), encoding="utf-8")
-
-            log.info("Harmonogram załadowany — %d dni z wywozem", len(self._schedule))
+            new_schedule = self._parse(soup, rejon)
+            if not new_schedule:
+                raise ValueError("pusty wynik parsowania")
         except Exception as e:
             log.error("Błąd pobierania harmonogramu: %s", e)
-            self._schedule = {}
-            self._loaded = True
+            self._loaded = True   # nie ponawiaj przy każdym żądaniu
+            return False
+
+        today = date.today()
+        self._last_changed = new_schedule != self._schedule
+        if self._last_changed:
+            log.info("Harmonogram wywozów zmieniony — %d dni z wywozem", len(new_schedule))
+            self._schedule = new_schedule
+            self._loaded_at = today
+        elif self._loaded_at is None:
+            self._loaded_at = today
+        self._checked_at = today
+        self._loaded = True
+
+        try:
+            CACHE_PATH.write_text(json.dumps({
+                "loaded_at":  self._loaded_at.isoformat(),
+                "checked_at": self._checked_at.isoformat(),
+                "rejon":      rejon,
+                "schedule":   self._schedule,
+            }, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception as e:
+            log.warning("Nie udało się zapisać cache harmonogramu: %s", e)
+        return True
+
+    def refresh(self, rejon: str = "V") -> dict:
+        """Wymuś pobranie ze źródła, niezależnie od TTL."""
+        self._last_changed = False
+        ok = self._fetch_and_parse(rejon)
+        return {"ok": ok, "changed": ok and self._last_changed, **self.status()}
+
+    def status(self) -> dict:
+        return {
+            "loaded_at":  self._loaded_at.isoformat() if self._loaded_at else None,
+            "checked_at": self._checked_at.isoformat() if self._checked_at else None,
+            "days":       len(self._schedule),
+        }
 
     def _parse(self, soup: BeautifulSoup, rejon: str) -> dict[str, list[str]]:
         """
