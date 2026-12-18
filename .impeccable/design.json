@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-18T13:28:55+00:00",
+  "generatedAt": "2026-12-18T14:22:58+00:00",
   "title": "Design System: PEKA Board",
   "extensions": {
     "colorMeta": {
@@ -166,6 +166,114 @@
           "#ffe9e5"
         ]
       },
+      "waste-mixed": {
+        "role": "tertiary",
+        "displayName": "Szarość zmieszanych",
+        "canonical": "#9aa3b5",
+        "theme": "dark",
+        "light": "#5f6368",
+        "cssVar": "--waste-zmieszane",
+        "tonalRamp": [
+          "#090b11",
+          "#222630",
+          "#3c4250",
+          "#5b6374",
+          "#7e8698",
+          "#a3abbb",
+          "#c8ced9",
+          "#eceef3"
+        ]
+      },
+      "waste-glass": {
+        "role": "tertiary",
+        "displayName": "Zieleń szkła",
+        "canonical": "#2ecc71",
+        "theme": "dark",
+        "light": "#1e8e3e",
+        "cssVar": "--waste-szklo",
+        "tonalRamp": [
+          "#001003",
+          "#032f15",
+          "#005126",
+          "#06773c",
+          "#09a053",
+          "#59c47d",
+          "#9ee0af",
+          "#dcf7e2"
+        ]
+      },
+      "waste-plastics": {
+        "role": "tertiary",
+        "displayName": "Żółć tworzyw",
+        "canonical": "#f1c40f",
+        "theme": "dark",
+        "light": "#9a7400",
+        "cssVar": "--waste-tworzywa",
+        "tonalRamp": [
+          "#110a00",
+          "#302501",
+          "#514005",
+          "#776110",
+          "#a08319",
+          "#cca720",
+          "#e4cc83",
+          "#f8eed1"
+        ]
+      },
+      "waste-paper": {
+        "role": "tertiary",
+        "displayName": "Błękit papieru",
+        "canonical": "#5dade2",
+        "theme": "dark",
+        "light": "#1a73b8",
+        "cssVar": "--waste-papier",
+        "tonalRamp": [
+          "#000d1a",
+          "#002a41",
+          "#01476b",
+          "#0b6a9b",
+          "#3d8ec2",
+          "#6db3e3",
+          "#a7d4f5",
+          "#e0f1fe"
+        ]
+      },
+      "waste-bio": {
+        "role": "tertiary",
+        "displayName": "Brąz bio",
+        "canonical": "#c08a5a",
+        "theme": "dark",
+        "light": "#8a5a2b",
+        "cssVar": "--waste-bio",
+        "tonalRamp": [
+          "#170600",
+          "#3c1e00",
+          "#613707",
+          "#885625",
+          "#ae7949",
+          "#d19f74",
+          "#e9c6aa",
+          "#faebdf"
+        ]
+      },
+      "waste-bulky": {
+        "role": "tertiary",
+        "displayName": "Fiolet gabarytów",
+        "canonical": "#b98ad8",
+        "theme": "dark",
+        "light": "#7b4fa3",
+        "cssVar": "--waste-gabaryty",
+        "tonalRamp": [
+          "#12041c",
+          "#341744",
+          "#552e6c",
+          "#794c95",
+          "#9e70bc",
+          "#c197de",
+          "#ddc1f1",
+          "#f5e9fe"
+        ]
+      },
       "deep-ground": {
         "role": "neutral",
         "displayName": "Podłoże",
@@ -328,6 +436,24 @@
           "#edeef1"
         ]
       },
+      "evening-silver": {
+        "role": "neutral",
+        "displayName": "Srebro wieczorne",
+        "canonical": "#a0b0cc",
+        "theme": "dark",
+        "light": "#3a3020",
+        "cssVar": "--text2",
+        "tonalRamp": [
+          "#070b14",
+          "#1e2736",
+          "#374358",
+          "#55647d",
+          "#7887a1",
+          "#9dacc5",
+          "#c4cee0",
+          "#eaeff6"
+        ]
+      },
       "dusk-steel": {
         "role": "neutral",
         "displayName": "Stal zmierzchu",
@@ -344,150 +470,6 @@
           "#9babca",
           "#c3cee4",
           "#e9effa"
-        ]
-      },
-      "header-ink": {
-        "role": "neutral",
-        "displayName": "Tusz nagłówka",
-        "canonical": "#a0b0cc",
-        "theme": "dark",
-        "light": "#3a2e00",
-        "cssVar": "--tile-header-fg",
-        "tonalRamp": [
-          "#060b14",
-          "#1d2738",
-          "#35435a",
-          "#55647d",
-          "#7887a1",
-          "#9dacc5",
-          "#c4cee0",
-          "#eaeff8"
-        ]
-      },
-      "weather-ink": {
-        "role": "neutral",
-        "displayName": "Tusz pogody",
-        "canonical": "#a0b4cc",
-        "theme": "dark",
-        "light": "#3a3020",
-        "cssVar": "--weather-text-fg",
-        "tonalRamp": [
-          "#060c14",
-          "#1b2736",
-          "#334458",
-          "#53657b",
-          "#75889f",
-          "#9badc2",
-          "#c3cfde",
-          "#e9eff7"
-        ]
-      },
-      "schedule-white": {
-        "role": "neutral",
-        "displayName": "Biel rozkładowa",
-        "canonical": "#d0e4ff",
-        "theme": "dark",
-        "light": "#1a1a1a",
-        "cssVar": "--dep-sched-fg",
-        "tonalRamp": [
-          "#060b14",
-          "#1b2737",
-          "#334359",
-          "#53657c",
-          "#7688a0",
-          "#9bacc3",
-          "#c3cfdf",
-          "#e9eff7"
-        ]
-      },
-      "direction-ink": {
-        "role": "neutral",
-        "displayName": "Tusz kierunku",
-        "canonical": "#c8d8ee",
-        "theme": "dark",
-        "light": "#1a1a1a",
-        "cssVar": "--dep-direction-fg",
-        "tonalRamp": [
-          "#070b13",
-          "#1d2734",
-          "#364355",
-          "#566477",
-          "#79879c",
-          "#9eacbf",
-          "#c5cfdc",
-          "#eaeff6"
-        ]
-      },
-      "column-head-ink": {
-        "role": "neutral",
-        "displayName": "Tusz kolumn",
-        "canonical": "#8fa1c0",
-        "theme": "dark",
-        "light": "#4f4320",
-        "cssVar": "--dep-head-fg",
-        "tonalRamp": [
-          "#060b16",
-          "#1b263a",
-          "#33435d",
-          "#536480",
-          "#7587a5",
-          "#9bacc8",
-          "#c3cee2",
-          "#e9eff9"
-        ]
-      },
-      "scheduled-steel": {
-        "role": "neutral",
-        "displayName": "Stal rozkładowa",
-        "canonical": "#8292b2",
-        "theme": "dark",
-        "light": "#5a5040",
-        "cssVar": "--min-scheduled-fg",
-        "tonalRamp": [
-          "#060b16",
-          "#1c263b",
-          "#34425e",
-          "#546381",
-          "#7786a6",
-          "#9cabc9",
-          "#c4cee3",
-          "#e9eff9"
-        ]
-      },
-      "quiet-steel": {
-        "role": "neutral",
-        "displayName": "Stal cicha",
-        "canonical": "#7090aa",
-        "theme": "dark",
-        "light": "#6a5a30",
-        "cssVar": "--t-min-fg, --dep-current-fg",
-        "tonalRamp": [
-          "#030c15",
-          "#12293a",
-          "#28465d",
-          "#486780",
-          "#6b8aa4",
-          "#91afc7",
-          "#bdd1e1",
-          "#e6f0f9"
-        ]
-      },
-      "symbol-steel": {
-        "role": "neutral",
-        "displayName": "Stal symbolu",
-        "canonical": "#7f9bc4",
-        "theme": "dark",
-        "light": "#5a4a00",
-        "cssVar": "--bollard-symbol-fg",
-        "tonalRamp": [
-          "#030b19",
-          "#152741",
-          "#2a4367",
-          "#4a648a",
-          "#6c88b0",
-          "#93add2",
-          "#bdcfe9",
-          "#e6effd"
         ]
       },
       "action-blue": {
@@ -656,47 +638,39 @@
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "Godzina na zegarze; rozmiar zależy od szerokości kafelka."
+        "purpose": "Godzina na zegarze; rozmiar zależy od szerokości kafelka i jest poza skalą."
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "Bieżąca temperatura."
+        "purpose": "Bieżąca temperatura (--fs-headline)."
       },
       "data": {
         "displayName": "Data",
-        "purpose": "Godzina rozkładowa odjazdu; numer linii (1.1rem) i minuty (1rem) w tym samym wierszu."
+        "purpose": "Godzina rozkładowa odjazdu; numer linii w tym samym stopniu bez odstępu liter (--fs-data)."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "Minuty do odjazdu (--fs-lead)."
       },
       "data-sm": {
         "displayName": "Data small",
-        "purpose": "Numer pojazdu, opóźnienie, bilans drużyny, licznik „+N”."
+        "purpose": "Numer pojazdu, opóźnienie, bilans drużyny, temperatury w prognozie, symbol słupka, plakietka linii, licznik „+N” (--fs-caption)."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Nazwa przystanku w nagłówku odjazdów."
+        "purpose": "Nazwa przystanku w nagłówku odjazdów, etykieta dnia w wywozie odpadów, nazwa dnia w prognozie, nazwa drużyny (--fs-body)."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Tytuł wydarzenia, kierunek jazdy."
-      },
-      "body-sm": {
-        "displayName": "Body small",
-        "purpose": "Wiersz prognozy, wiersz drużyny, położenie pojazdu, znacznik nieaktualnych danych."
+        "purpose": "Tytuł wydarzenia, kierunek jazdy, wiersz prognozy, podpis frakcji odpadów; pola, przyciski i zakładki na stronie konfiguracji (--fs-body)."
       },
       "caption": {
         "displayName": "Caption",
-        "purpose": "Pasek statusu, opis prognozy, wiersz meczu."
+        "purpose": "Pasek statusu, szczegóły pogody, opis prognozy, wiersz meczu, znacznik nieaktualnych danych, podpowiedzi (--fs-caption)."
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Tytuł w nagłówku kafelka, wersalikami."
-      },
-      "label-sm": {
-        "displayName": "Label small",
-        "purpose": "Etykieta daty w kalendarzu, nagłówki kolumn odjazdów, wersalikami."
-      },
-      "form": {
-        "displayName": "Form",
-        "purpose": "Pola na stronie konfiguracji."
+        "purpose": "Tytuł w nagłówku kafelka i tytuł sekcji ustawień, wersalikami; etykieta daty, nagłówki kolumn odjazdów i plakietka danych na żywo z odstępem liter 0.01875rem (--fs-caption)."
       }
     },
     "shadows": [
@@ -734,6 +708,16 @@
         "name": "photo-crossfade",
         "value": "opacity 0.6s ease",
         "purpose": "Przenikanie zdjęć w kafelku zdjęć; wyłączone przy prefers-reduced-motion: reduce."
+      },
+      {
+        "name": "weather-icons",
+        "value": "animacje CSS wewnątrz plików SVG (static/weather-icons/)",
+        "purpose": "Animowane ikony pogody amCharts; reguła @media (prefers-reduced-motion: reduce) w każdym pliku SVG zatrzymuje animację."
+      },
+      {
+        "name": "config-tab",
+        "value": "background 0.15s, color 0.15s",
+        "purpose": "Zmiana tła i koloru zakładki ustawień na stronie konfiguracji."
       }
     ],
     "breakpoints": [
@@ -748,6 +732,10 @@
       {
         "name": "departures-compact (container)",
         "value": "21.25rem"
+      },
+      {
+        "name": "forecast-compact (container)",
+        "value": "18.5rem"
       }
     ]
   },
@@ -756,9 +744,9 @@
       "name": "Kafelek z nagłówkiem",
       "kind": "card",
       "refersTo": "tile",
-      "description": "Podstawowa jednostka tablicy: arkusz uniesiony nad podłożem (ramka 1px w trzech kolorach krawędzi, cień poziomu 2), narożniki 0.625rem, nagłówek z ikoną i tytułem wersalikami, pod nim treść.",
+      "description": "Podstawowa jednostka tablicy: arkusz uniesiony nad podłożem (ramka 1px w trzech kolorach krawędzi, cień poziomu 2), narożniki 0.625rem, nagłówek z ikoną i tytułem wersalikami, pod nim treść przycinana bez przewijania.",
       "html": "<div class=\"ds-tile\"><div class=\"ds-tile-header\"><svg class=\"ds-ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M4 1h2v2h4V1h2v2h2v12H2V3h2V1zm-0 6v6h8V7H4z\"/></svg><span class=\"ds-hdr-title\">Kalendarz</span></div><div class=\"ds-tile-content\">Treść kafelka</div></div>",
-      "css": ".ds-tile { background: var(--bg2, #0d1526); border: 1px solid var(--tile-edge, #1d2946); border-top-color: var(--tile-edge-top, #2b3a5c); border-bottom-color: var(--tile-edge-bottom, #121b30); box-shadow: var(--shadow-2, 0 0.0625rem 0.125rem rgba(0,0,0,0.55), 0 0.375rem 0.875rem -0.1875rem rgba(0,0,0,0.7)); border-radius: 0.625rem; overflow: hidden; display: flex; flex-direction: column; width: 20rem; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); color: var(--text, #e8eef8); } .ds-tile-header { position: relative; z-index: 1; box-shadow: var(--shadow-1, 0 0.125rem 0.375rem -0.0625rem rgba(0,0,0,0.5)); background: var(--bg4, #101c36); border-bottom: 1px solid var(--sep, #1d2946); padding: 0.375rem 0.75rem; font-size: 0.78rem; font-weight: bold; color: var(--tile-header-fg, #a0b0cc); text-transform: uppercase; letter-spacing: 0.03125rem; display: flex; align-items: center; gap: 0.375rem; } .ds-hdr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-ico { width: 1em; height: 1em; flex: 0 0 auto; } .ds-tile-content { padding: 1.25rem; font-size: 0.85rem; color: var(--dim, #8899bb); text-align: center; }"
+      "css": ".ds-tile { background: var(--bg2, #0d1526); border: 1px solid var(--tile-edge, #1d2946); border-top-color: var(--tile-edge-top, #2b3a5c); border-bottom-color: var(--tile-edge-bottom, #121b30); box-shadow: var(--shadow-2, 0 0.0625rem 0.125rem rgba(0,0,0,0.55), 0 0.375rem 0.875rem -0.1875rem rgba(0,0,0,0.7)); border-radius: var(--radius-tile, 0.625rem); overflow: hidden; display: flex; flex-direction: column; width: 20rem; font-family: var(--font-ui, 'IBM Plex Sans', system-ui, sans-serif); color: var(--text, #e8eef8); } .ds-tile-header { position: relative; z-index: 1; box-shadow: var(--shadow-1, 0 0.125rem 0.375rem -0.0625rem rgba(0,0,0,0.5)); background: var(--bg4, #101c36); border-bottom: 1px solid var(--sep, #1d2946); padding: 0.375rem 0.75rem; font-size: var(--fs-caption, 0.75rem); font-weight: bold; color: var(--text2, #a0b0cc); text-transform: uppercase; letter-spacing: 0.03125rem; display: flex; align-items: center; gap: 0.375rem; } .ds-hdr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-ico { width: 1em; height: 1em; flex: 0 0 auto; } .ds-tile-content { padding: 1.25rem; font-size: var(--fs-body, 0.875rem); color: var(--dim, #8899bb); text-align: center; }"
     },
     {
       "name": "Nagłówek kafelka ze znacznikami",
@@ -766,7 +754,7 @@
       "refersTo": "tile-header",
       "description": "Prawa strona nagłówka: znacznik nieaktualnych danych („dane z 12:26”) i licznik ukrytych pozycji „+N”; oba pojawiają się tylko wtedy, gdy są potrzebne.",
       "html": "<div class=\"ds-tile-header\"><svg class=\"ds-ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M4 1h2v2h4V1h2v2h2v12H2V3h2V1zm-0 6v6h8V7H4z\"/></svg><span class=\"ds-hdr-title\">Kalendarz</span><span class=\"ds-hdr-end\"><span class=\"ds-data-stale\"><svg class=\"ds-ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path fill=\"currentColor\" fill-rule=\"evenodd\" d=\"M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm-1 3h2v3.6l2.4 1.4-1 1.7L7 8.7V4z\"/></svg> dane z 12:26</span><span class=\"ds-fit-count\">+3</span></span></div>",
-      "css": ".ds-tile-header { background: var(--bg4, #101c36); border: 1px solid var(--sep, #1d2946); padding: 0.375rem 0.75rem; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); font-size: 0.78rem; font-weight: bold; color: var(--tile-header-fg, #a0b0cc); text-transform: uppercase; letter-spacing: 0.03125rem; display: flex; align-items: center; gap: 0.375rem; width: 22rem; } .ds-hdr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-ico { width: 1em; height: 1em; flex: 0 0 auto; } .ds-hdr-end { margin-left: auto; flex: 0 0 auto; display: flex; align-items: center; gap: 0.5rem; font-weight: normal; letter-spacing: 0; line-height: 1; text-transform: none; white-space: nowrap; } .ds-data-stale { color: var(--stale-fg, #c9a24d); display: flex; align-items: center; gap: 0.25rem; } .ds-fit-count { color: var(--fit-count-fg, #8899bb); font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-weight: bold; }"
+      "css": ".ds-tile-header { background: var(--bg4, #101c36); border: 1px solid var(--sep, #1d2946); padding: 0.375rem 0.75rem; font-family: var(--font-ui, 'IBM Plex Sans', system-ui, sans-serif); font-size: var(--fs-caption, 0.75rem); font-weight: bold; color: var(--text2, #a0b0cc); text-transform: uppercase; letter-spacing: 0.03125rem; display: flex; align-items: center; gap: 0.375rem; width: 22rem; } .ds-hdr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-ico { width: 1em; height: 1em; flex: 0 0 auto; } .ds-hdr-end { margin-left: auto; flex: 0 0 auto; display: flex; align-items: center; gap: 0.5rem; font-weight: normal; font-size: var(--fs-caption, 0.75rem); letter-spacing: 0; line-height: 1; text-transform: none; white-space: nowrap; } .ds-data-stale { color: var(--stale-fg, #c9a24d); display: flex; align-items: center; gap: 0.25rem; } .ds-fit-count { color: var(--dim, #8899bb); font-family: var(--font-mono, 'IBM Plex Mono', ui-monospace, monospace); font-weight: bold; }"
     },
     {
       "name": "Wiersze odjazdów",
@@ -774,7 +762,7 @@
       "refersTo": "departure-row",
       "description": "Wiersze tabeli odjazdów: linia w bursztynie, godzina rozkładowa, kierunek, minuty w kolorze stanu (na żywo, z rozkładu). Tła naprzemienne.",
       "html": "<div class=\"ds-dep\"><div class=\"ds-dep-row\"><span class=\"ds-dep-line\">16</span><span class=\"ds-dep-sched\">12:34</span><span class=\"ds-dep-direction\">Os. Sobieskiego</span><span class=\"ds-dep-minutes ds-realtime\">4 min</span></div><div class=\"ds-dep-row\"><span class=\"ds-dep-line\">174</span><span class=\"ds-dep-sched\">12:41</span><span class=\"ds-dep-direction\">Rondo Śródka</span><span class=\"ds-dep-minutes ds-scheduled\">11 min</span></div></div>",
-      "css": ".ds-dep { width: 26rem; border: 1px solid var(--sep, #1d2946); font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-dep-row { min-height: 1.75rem; border-bottom: 1px solid var(--sep, #1d2946); display: grid; grid-template-columns: 3rem 4.5rem minmax(0,1fr) 5.625rem; align-items: center; } .ds-dep-row:last-child { border-bottom: none; } .ds-dep-row:nth-child(odd) { background: var(--bg3, #111a2b); } .ds-dep-row:nth-child(even) { background: var(--bg2, #0d1526); } .ds-dep-line { font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-size: 1.1rem; font-weight: bold; color: var(--gold, #f5a623); text-align: center; } .ds-dep-sched { font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-size: 1.15rem; font-weight: bold; color: var(--dep-sched-fg, #d0e4ff); text-align: center; letter-spacing: 0.0625rem; } .ds-dep-direction { font-size: 0.85rem; color: var(--dep-direction-fg, #c8d8ee); padding-left: 0.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-dep-minutes { font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-size: 1rem; font-weight: bold; text-align: center; white-space: nowrap; padding: 0 0.25rem; } .ds-realtime { color: var(--green, #2ecc71); } .ds-scheduled { color: var(--min-scheduled-fg, #8292b2); }"
+      "css": ".ds-dep { width: 26rem; border: 1px solid var(--sep, #1d2946); font-family: var(--font-ui, 'IBM Plex Sans', system-ui, sans-serif); } .ds-dep-row { min-height: 1.75rem; border-bottom: 1px solid var(--sep, #1d2946); display: grid; grid-template-columns: 3rem 4.5rem minmax(0,1fr) 5rem; align-items: center; } .ds-dep-row:last-child { border-bottom: none; } .ds-dep-row:nth-child(odd) { background: var(--bg3, #111a2b); } .ds-dep-row:nth-child(even) { background: var(--bg2, #0d1526); } .ds-dep-line { font-family: var(--font-mono, 'IBM Plex Mono', ui-monospace, monospace); font-size: var(--fs-data, 1.125rem); font-weight: bold; color: var(--gold, #f5a623); text-align: center; } .ds-dep-sched { font-family: var(--font-mono, 'IBM Plex Mono', ui-monospace, monospace); font-size: var(--fs-data, 1.125rem); font-weight: bold; color: var(--text, #e8eef8); text-align: center; letter-spacing: 0.0625rem; } .ds-dep-direction { font-size: var(--fs-body, 0.875rem); color: var(--text, #e8eef8); padding-left: 0.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-dep-minutes { font-family: var(--font-mono, 'IBM Plex Mono', ui-monospace, monospace); font-size: var(--fs-lead, 1rem); font-weight: bold; text-align: center; white-space: nowrap; padding: 0 0.25rem; } .ds-realtime { color: var(--green, #2ecc71); } .ds-scheduled { color: var(--dim, #8899bb); }"
     },
     {
       "name": "Wydarzenie w kalendarzu",
@@ -782,7 +770,7 @@
       "refersTo": "calendar-event",
       "description": "Etykieta daty, godzina i tytuł. Dzisiejsze wydarzenie ma bursztynową poświatę i krawędź z lewej; jutrzejsze bursztynową etykietę.",
       "html": "<div class=\"ds-cal\"><div class=\"ds-cal-event ds-cal-today\"><div class=\"ds-cal-date-label ds-today\">Dziś</div><div class=\"ds-cal-event-main\"><span class=\"ds-cal-time\">17:30</span><span class=\"ds-cal-summary\">Basen</span></div></div><div class=\"ds-cal-event\"><div class=\"ds-cal-date-label ds-tomorrow\">Jutro</div><div class=\"ds-cal-event-main\"><span class=\"ds-cal-time\">09:00</span><span class=\"ds-cal-summary\">Dentysta</span></div></div></div>",
-      "css": ".ds-cal { width: 18rem; background: var(--bg2, #0d1526); font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-cal-event { padding: 0.375rem 0.625rem; border-bottom: 1px solid var(--sep, #1d2946); display: flex; flex-direction: column; gap: 0.125rem; } .ds-cal-event:last-child { border-bottom: none; } .ds-cal-today { background: var(--cal-today-bg, rgba(245,166,35,0.12)); border-left: 0.1875rem solid var(--gold, #f5a623); } .ds-cal-date-label { font-size: 0.7rem; font-weight: bold; color: var(--date-label-fg, #8899bb); text-transform: uppercase; letter-spacing: 0.01875rem; } .ds-today { color: var(--red, #e74c3c); } .ds-tomorrow { color: var(--gold, #f5a623); } .ds-cal-event-main { display: flex; align-items: baseline; gap: 0.375rem; } .ds-cal-time { font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-size: 0.8rem; color: var(--gold, #f5a623); flex-shrink: 0; } .ds-cal-summary { font-size: 0.85rem; color: var(--text, #e8eef8); line-height: 1.3; }"
+      "css": ".ds-cal { width: 18rem; background: var(--bg2, #0d1526); font-family: var(--font-ui, 'IBM Plex Sans', system-ui, sans-serif); } .ds-cal-event { padding: 0.375rem 0.625rem; border-bottom: 1px solid var(--sep, #1d2946); display: flex; flex-direction: column; gap: 0.125rem; } .ds-cal-event:last-child { border-bottom: none; } .ds-cal-today { background: var(--cal-today-bg, rgba(245,166,35,0.12)); border-left: 0.1875rem solid var(--gold, #f5a623); } .ds-cal-date-label { font-size: var(--fs-caption, 0.75rem); font-weight: bold; color: var(--dim, #8899bb); text-transform: uppercase; letter-spacing: 0.01875rem; } .ds-today { color: var(--red, #e74c3c); } .ds-tomorrow { color: var(--gold, #f5a623); } .ds-cal-event-main { display: flex; align-items: baseline; gap: 0.375rem; } .ds-cal-time { font-family: var(--font-mono, 'IBM Plex Mono', ui-monospace, monospace); font-size: var(--fs-body, 0.875rem); color: var(--gold, #f5a623); flex-shrink: 0; } .ds-cal-summary { font-size: var(--fs-body, 0.875rem); color: var(--text, #e8eef8); line-height: 1.3; }"
     },
     {
       "name": "Przycisk dodawania",
@@ -790,7 +778,7 @@
       "refersTo": "button-add",
       "description": "Akcja dodająca pozycję lub tablicę na stronie konfiguracji.",
       "html": "<button class=\"ds-btn-add\" type=\"button\">Dodaj ligę</button>",
-      "css": ".ds-btn-add { background: var(--btn-add-bg, #1a3a6a); color: var(--btn-add-fg, #e8eef8); border: none; border-radius: 5px; cursor: pointer; padding: 5px 10px; font-size: 0.82rem; } .ds-btn-add:hover { background: var(--btn-add-bg-h, #2a4a8a); } .ds-btn-add:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; } .ds-btn-add:disabled { opacity: 0.55; cursor: not-allowed; }"
+      "css": ".ds-btn-add { font-family: var(--font-ui, 'IBM Plex Sans', system-ui, sans-serif); background: var(--btn-add-bg, #1a3a6a); color: var(--btn-add-fg, #e8eef8); border: none; border-radius: var(--radius-control, 0.375rem); cursor: pointer; padding: 0.3125rem 0.625rem; font-size: var(--fs-body, 0.875rem); } .ds-btn-add:hover { background: var(--btn-add-bg-h, #2a4a8a); } .ds-btn-add:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; } .ds-btn-add:disabled { opacity: 0.55; cursor: not-allowed; }"
     },
     {
       "name": "Przycisk zapisu",
@@ -798,7 +786,7 @@
       "refersTo": "button-save",
       "description": "Główna akcja każdej zakładki strony konfiguracji: zapis ustawień.",
       "html": "<button class=\"ds-btn-save\" type=\"button\">Zapisz ustawienia</button>",
-      "css": ".ds-btn-save { background: var(--btn-save-bg, #1a4a1a); color: var(--btn-save-fg, #2ecc71); border: none; border-radius: 6px; cursor: pointer; font-size: 1rem; padding: 10px 24px; } .ds-btn-save:hover { background: var(--btn-save-bg-h, #2a5a2a); color: var(--btn-save-fg-h, #e8eef8); } .ds-btn-save:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; } .ds-btn-save:disabled { opacity: 0.55; cursor: not-allowed; }"
+      "css": ".ds-btn-save { font-family: var(--font-ui, 'IBM Plex Sans', system-ui, sans-serif); background: var(--btn-save-bg, #1a4a1a); color: var(--btn-save-fg, #2ecc71); border: none; border-radius: var(--radius-control, 0.375rem); cursor: pointer; font-size: var(--fs-lead, 1rem); padding: 0.625rem 1.5rem; } .ds-btn-save:hover { background: var(--btn-save-bg-h, #2a5a2a); color: var(--btn-save-fg-h, #e8eef8); } .ds-btn-save:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; } .ds-btn-save:disabled { opacity: 0.55; cursor: not-allowed; }"
     },
     {
       "name": "Przycisk usuwania",
@@ -806,7 +794,7 @@
       "refersTo": "button-remove",
       "description": "Usuwanie tablicy i anulowanie w oknie dialogowym; w motywie jasnym przezroczysty z czerwonym obrysem 1px.",
       "html": "<button class=\"ds-btn-remove\" type=\"button\">Usuń tablicę</button>",
-      "css": ".ds-btn-remove { background: var(--btn-rem-bg, #2a1010); color: var(--btn-rem-fg, #ee8888); box-shadow: inset 0 0 0 1px var(--btn-rem-ring, transparent); border: none; border-radius: 6px; cursor: pointer; font-size: 0.9rem; padding: 7px 12px; } .ds-btn-remove:hover { background: var(--btn-rem-bg-h, #3a1818); } .ds-btn-remove:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; } .ds-btn-remove:disabled { opacity: 0.55; cursor: not-allowed; }"
+      "css": ".ds-btn-remove { font-family: var(--font-ui, 'IBM Plex Sans', system-ui, sans-serif); background: var(--btn-rem-bg, #2a1010); color: var(--btn-rem-fg, #ee8888); box-shadow: inset 0 0 0 1px var(--btn-rem-ring, transparent); border: none; border-radius: var(--radius-control, 0.375rem); cursor: pointer; font-size: var(--fs-body, 0.875rem); padding: 0.4375rem 0.75rem; } .ds-btn-remove:hover { background: var(--btn-rem-bg-h, #3a1818); } .ds-btn-remove:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; } .ds-btn-remove:disabled { opacity: 0.55; cursor: not-allowed; }"
     },
     {
       "name": "Pole tekstowe",
@@ -814,7 +802,7 @@
       "refersTo": "input-text",
       "description": "Pole formularza w wierszu ustawień: etykieta po lewej, pole po prawej; ramka zmienia się na bursztyn po uzyskaniu fokusu.",
       "html": "<div class=\"ds-settings-row\"><label class=\"ds-label\" for=\"ds-lat\">Szerokość geogr. (lat)</label><input class=\"ds-input\" id=\"ds-lat\" type=\"text\" placeholder=\"52.4064\"></div>",
-      "css": ".ds-settings-row { display: flex; align-items: center; gap: 10px; width: 26rem; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-label { font-size: 0.85rem; color: var(--dim, #8899bb); min-width: 140px; flex-shrink: 0; } .ds-input { flex: 1; background: var(--bg, #080e1a); border: 1px solid var(--field-border, var(--sep, #1d2946)); border-radius: 5px; color: var(--text, #e8eef8); font-size: 0.88rem; padding: 6px 9px; } .ds-input::placeholder { color: var(--dim, #8899bb); opacity: 1; } .ds-input:focus { border-color: var(--gold, #f5a623); } .ds-input:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; } .ds-input:disabled { opacity: 0.55; cursor: not-allowed; }"
+      "css": ".ds-settings-row { display: flex; align-items: center; gap: 0.625rem; width: 26rem; font-family: var(--font-ui, 'IBM Plex Sans', system-ui, sans-serif); } .ds-label { font-size: var(--fs-body, 0.875rem); color: var(--dim, #8899bb); min-width: 8.75rem; flex-shrink: 0; } .ds-input { flex: 1; font-family: inherit; background: var(--bg, #080e1a); border: 1px solid var(--field-border, var(--sep, #1d2946)); border-radius: var(--radius-control, 0.375rem); color: var(--text, #e8eef8); font-size: var(--fs-body, 0.875rem); padding: 0.375rem 0.5625rem; } .ds-input::placeholder { color: var(--dim, #8899bb); opacity: 1; } .ds-input:focus { border-color: var(--gold, #f5a623); } .ds-input:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; } .ds-input:disabled { opacity: 0.55; cursor: not-allowed; }"
     },
     {
       "name": "Zakładki tablic",
@@ -822,7 +810,7 @@
       "refersTo": "board-tab",
       "description": "Wybór edytowanej tablicy; aktywna ma bursztynowy tekst i ramkę.",
       "html": "<div class=\"ds-board-tabs\" role=\"tablist\"><button class=\"ds-board-tab ds-active\" role=\"tab\" type=\"button\" aria-selected=\"true\">Dom</button><button class=\"ds-board-tab\" role=\"tab\" type=\"button\" aria-selected=\"false\">Sport</button></div>",
-      "css": ".ds-board-tabs { display: flex; gap: 6px; flex-wrap: wrap; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-board-tab { padding: 6px 14px; border-radius: 6px; cursor: pointer; background: var(--bg3, #111a2b); border: 1px solid var(--field-border, var(--sep, #1d2946)); color: var(--dim, #8899bb); font-size: 0.85rem; font-family: inherit; } .ds-board-tab:hover { color: var(--text, #e8eef8); } .ds-board-tab.ds-active { background: var(--bg4, #101c36); color: var(--gold, #f5a623); border-color: var(--gold, #f5a623); font-weight: bold; } .ds-board-tab:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; }"
+      "css": ".ds-board-tabs { display: flex; gap: 0.375rem; flex-wrap: wrap; font-family: var(--font-ui, 'IBM Plex Sans', system-ui, sans-serif); } .ds-board-tab { padding: 0.375rem 0.875rem; border-radius: var(--radius-control, 0.375rem); cursor: pointer; background: var(--bg3, #111a2b); border: 1px solid var(--field-border, var(--sep, #1d2946)); color: var(--dim, #8899bb); font-size: var(--fs-body, 0.875rem); font-family: inherit; } .ds-board-tab:hover { color: var(--text, #e8eef8); } .ds-board-tab.ds-active { background: var(--bg4, #101c36); color: var(--gold, #f5a623); border-color: var(--gold, #f5a623); font-weight: bold; } .ds-board-tab:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; }"
     },
     {
       "name": "Zakładki ustawień",
@@ -830,7 +818,7 @@
       "refersTo": "settings-tab",
       "description": "Główna nawigacja strony konfiguracji; aktywna zakładka zlewa się z panelem pod spodem.",
       "html": "<div class=\"ds-cfg-tabs\"><button class=\"ds-cfg-tab ds-active\" type=\"button\">Tablice</button><button class=\"ds-cfg-tab\" type=\"button\">Sport</button><button class=\"ds-cfg-tab\" type=\"button\">Zdjęcia</button></div>",
-      "css": ".ds-cfg-tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--sep, #1d2946); font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-cfg-tab { padding: 8px 18px; cursor: pointer; border-radius: 6px 6px 0 0; font-size: 0.9rem; color: var(--dim, #8899bb); border: 1px solid transparent; border-bottom: none; background: transparent; transition: background 0.15s, color 0.15s; white-space: nowrap; } .ds-cfg-tab:hover { background: var(--sep, #1d2946); color: var(--text, #e8eef8); } .ds-cfg-tab.ds-active { background: var(--bg3, #111a2b); color: var(--gold, #f5a623); font-weight: bold; border-color: var(--sep, #1d2946); border-bottom-color: var(--bg3, #111a2b); margin-bottom: -2px; } .ds-cfg-tab:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: -2px; }"
+      "css": ".ds-cfg-tabs { display: flex; gap: 0.25rem; border-bottom: 2px solid var(--ground-line, #1d2946); font-family: var(--font-ui, 'IBM Plex Sans', system-ui, sans-serif); } .ds-cfg-tab { font-family: inherit; padding: 0.5rem 1.125rem; cursor: pointer; border-radius: var(--radius-control, 0.375rem) var(--radius-control, 0.375rem) 0 0; font-size: var(--fs-body, 0.875rem); color: var(--dim, #8899bb); border: 1px solid transparent; border-bottom: none; background: transparent; transition: background 0.15s, color 0.15s; white-space: nowrap; } .ds-cfg-tab:hover { background: var(--sep, #1d2946); color: var(--text, #e8eef8); } .ds-cfg-tab.ds-active { background: var(--bg3, #111a2b); color: var(--gold, #f5a623); font-weight: bold; border-color: var(--ground-line, #1d2946); border-bottom-color: var(--bg3, #111a2b); margin-bottom: -2px; } .ds-cfg-tab:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: -2px; }"
     }
   ],
   "narrative": {
@@ -839,10 +827,11 @@
     "keyCharacteristics": [
       "Kafelki równej rangi na siatce 12 × 16, bez kafelka „głównego”.",
       "Kolor tylko jako nośnik informacji; tło i ramki w jednej, stonowanej rodzinie barw.",
-      "Liczby pismem o stałej szerokości, słowa pismem bezszeryfowym.",
+      "Liczby pismem o stałej szerokości, słowa pismem bezszeryfowym; oba kroje (IBM Plex) są dołączone do projektu.",
+      "Pięć stopni pisma, trzy poziomy koloru tekstu i cztery zaokrąglenia dla całego systemu.",
       "Dwa pełnoprawne motywy sterowane jednym zestawem właściwości CSS.",
       "Trzy plany głębi: podłoże, kafelek uniesiony nad nim (jaśniejszy ton, cień w dół, jaśniejsza górna krawędź) i okno nad stroną.",
-      "Prawie bez ruchu: jedno przenikanie zdjęć i animowane ikony pogody."
+      "Prawie bez ruchu: jedno przenikanie zdjęć i animowane ikony pogody; oba zatrzymują się, gdy system prosi o mniej ruchu."
     ],
     "rules": [
       {
@@ -863,6 +852,11 @@
       {
         "name": "Zasada Cyfr w Mono",
         "body": "Wszystko, co odczytuje się jako liczbę (godzina, numer linii, minuty, temperatura, wynik, licznik), jest zapisane pismem o stałej szerokości; słowa pismem bezszeryfowym. Dzięki temu kolumny liczb stoją równo, a zmiana wartości nie przesuwa sąsiadów.",
+        "section": "typography"
+      },
+      {
+        "name": "Zasada Pięciu Stopni",
+        "body": "Każdy tekst bierze rozmiar z jednego z pięciu tokenów skali: `--fs-caption`, `--fs-body`, `--fs-lead`, `--fs-data`, `--fs-headline`. Wyjątkiem jest zegar, którego godzina i data skalują się z szerokością kafelka. Test: wyszukanie `font-size` w regułach komponentów poza zegarem znajduje wyłącznie `var(--fs-…)`.",
         "section": "typography"
       },
       {
@@ -894,9 +888,13 @@
       "Do sprawdzaj kontrast każdego tekstu na każdym jego tle w obu motywach; minimum to 4,5:1 (WCAG AA).",
       "Do podawaj rozmiary na tablicy w `rem`, a linie włosowe w `px`.",
       "Do zapisuj liczby pismem `--font-mono`, a słowa pismem `--font-ui`.",
+      "Do bierz rozmiar każdego tekstu z pięciu tokenów skali (`--fs-caption`, `--fs-body`, `--fs-lead`, `--fs-data`, `--fs-headline`); poza skalą jest tylko zegar.",
+      "Do dobieraj kolor tekstu z trzech poziomów: `--text`, `--text2`, `--dim`; na tle `--sep` używaj `--text2`.",
+      "Do bierz zaokrąglenie z czterech tokenów: `--radius-badge`, `--radius-control`, `--radius-panel`, `--radius-tile`.",
+      "Do nadawaj kolor frakcji odpadów tylko ikonie, z tokenu `--waste-…`; podpis zostaje w `--text2`.",
       "Do pokazuj w kafelku tylko całe wiersze, a liczbę ukrytych pozycji jako „+N” w nagłówku.",
       "Do oznaczaj nieaktualne dane znacznikiem „dane z GG:MM” w nagłówku kafelka, zamiast pokazywać pusty kafelek.",
-      "Do wyłączaj ruch przy `prefers-reduced-motion: reduce`, tak jak robi to przenikanie zdjęć."
+      "Do wyłączaj ruch przy `prefers-reduced-motion: reduce`, tak jak robią to przenikanie zdjęć i ikony pogody."
     ],
     "donts": [
       "Don't upodabniaj tablicy do panelu sterowania smart home: ekranu pełnego przełączników, suwaków i ikon urządzeń.",
@@ -906,6 +904,10 @@
       "Don't wpisuj kolorów na sztywno w regułach komponentów; motywy różnią się wyłącznie wartościami właściwości CSS.",
       "Don't dodawaj przewijania na tablicy ani nie zostawiaj wiersza uciętego w połowie.",
       "Don't podawaj rozmiarów na tablicy w `px` poza liniami włosowymi 1px.",
+      "Don't wpisuj rozmiaru pisma ani zaokrąglenia jako liczby w regule komponentu; oba pochodzą z tokenów.",
+      "Don't kładź tekstu w `--dim` na tle `--sep`; w motywie jasnym ma tam kontrast 4,1:1.",
+      "Don't dodawaj koloru tekstu dla pojedynczego komponentu; neutralny tekst ma trzy poziomy.",
+      "Don't polegaj na krojach systemowych; IBM Plex Sans i IBM Plex Mono są dołączone do projektu.",
       "Don't używaj koloru znaczeniowego jako ozdoby."
     ]
   }

@@ -48,7 +48,7 @@
   --blue:      #5dade2;
   --text:      #e8eef8;
   --text2:     #a0b0cc;   /* tekst drugorzędny — min. 6,6:1 (na --sep), 8,3:1 na --bg2 */
-  --dim:       #8899bb;   /* tekst przygaszony — min. 5,2:1 (nie kłaść na --sep: 5,0) */
+  --dim:       #8899bb;   /* tekst przygaszony — min. 5,2:1 (na poświacie „dziś"); nie kłaść na --sep */
   --late:      #e74c3c;
   --early:     #27ae60;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
@@ -215,7 +215,7 @@ html, body {
   min-width: 0;
 }
 
-/* Generyczna treść kafelka — wypełnia resztę, scrolluje przy nadmiarze */
+/* Generyczna treść kafelka — wypełnia resztę; nadmiar ukrywa dopasowanie list (app.js: fitBody) */
 .tile-content {
   flex: 1;
   min-height: 0;
@@ -460,7 +460,7 @@ html, body {
   min-height: 0;
 }
 
-/* Minimalna czytelna wysokość wiersza = największa czcionka wiersza (.dep-sched, 1,15rem)
+/* Minimalna czytelna wysokość wiersza = największa czcionka wiersza (.dep-sched, --fs-data = 1,125rem)
    × interlinia ≈1,2 + 0,375rem oddechu; app.js (fitBody) czyta ją z min-height i na tej
    podstawie liczy, ile wierszy mieści się w kafelku. */
 .dep-row {
