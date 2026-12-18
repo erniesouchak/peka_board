@@ -1,11 +1,7 @@
 {
   "config_password": "zmien_to_haslo",
-  "synology": {
-    "url":        "http://192.168.1.100:5000",
-    "passphrase": "TwojPassphrase"
-  },
   "photos": {
-    "source":              "synology",
+    "source":              "local_folder",
     "photo_interval_min":  5,
     "local_path":          "/path/to/photos",
     "urls":                []

@@ -4,7 +4,6 @@ config.json
 waste_cache.json
 gtfs_cache*.zip
 gtfs_static.db*
-synology_session.json
 calendar_cache.json
 weather_cache.json
 .venv/
@@ -13,3 +12,6 @@ __pycache__/
 *.pyc
 .env
 sports_cache.json
+# pliki tymczasowe zapisu atomowego / pobierania (zostają tylko po przerwanym zapisie)
+*.tmp
+*.part

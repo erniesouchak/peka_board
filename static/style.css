@@ -27,14 +27,14 @@
   --bg3:       #e4dfd5;
   --bg4:       #ddd8ce;
   --sep:       #c8c2b6;
-  --gold:      #b8860b;
-  --green:     #1a7a3a;
-  --red:       #c0392b;
+  --gold:      #7a5900;
+  --green:     #156a31;
+  --red:       #a93024;
   --blue:      #1a5276;
   --text:      #1a1a1a;
-  --dim:       #7a7060;
-  --late:      #c0392b;
-  --early:     #1a7a3a;
+  --dim:       #655c4e;
+  --late:      #a93024;
+  --early:     #156a31;
 }
 
 html, body {
@@ -282,7 +282,7 @@ html, body {
 .dep-header { background: var(--sep); padding: 4px 0; }
 
 .dep-header .dep-grid span {
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   font-weight: bold;
   color: var(--dim);
   text-transform: uppercase;
@@ -400,7 +400,7 @@ html, body {
   padding: 0 4px;
 }
 .dep-minutes.realtime  { color: var(--green); }
-.dep-minutes.scheduled { color: #6a7a9a;      }
+.dep-minutes.scheduled { color: #8292b2;      }
 .dep-minutes.arriving  { color: var(--gold);  }
 .dep-minutes.onboard   { color: var(--red);   }
 
@@ -414,6 +414,9 @@ html, body {
   font-weight: bold;
 }
 .dep-current.live { color: var(--green); }
+
+/* Godzina rzeczywista */
+.dep-real {
   font-family: var(--font-mono);
   font-size: 0.88rem;
   color: var(--dim);
@@ -472,7 +475,7 @@ html, body {
   align-items: center;
   gap: 20px;
   padding: 0 14px;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   color: var(--dim);
   z-index: 100;
 }
@@ -480,7 +483,7 @@ html, body {
 .statusbar a, .statusbar button {
   background: none; border: none;
   color: var(--gold); cursor: pointer;
-  font-size: 0.68rem; text-decoration: none; padding: 0;
+  font-size: 0.72rem; text-decoration: none; padding: 0;
 }
 .statusbar .sb-right {
   margin-left: auto;
@@ -635,7 +638,7 @@ body.config-body { overflow: auto; height: auto; }
 .btn-add:hover    { background: #2a4a8a; }
 .btn-move:hover   { background: #243050; color: var(--text); }
 .btn-remove:hover { background: #3a1818; }
-.btn-save:hover   { background: #2a5a2a; }
+.btn-save:hover   { background: #2a5a2a; color: var(--text); }
 
 .cfg-limits {
   background: var(--bg2); border: 1px solid var(--sep);
@@ -645,7 +648,7 @@ body.config-body { overflow: auto; height: auto; }
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   font-size: 0.82rem; color: var(--dim);
 }
-.cfg-limits-row label { color: var(--fg); }
+.cfg-limits-row label { color: var(--text); }
 
 .cfg-footer {
   background: var(--bg2); border: 1px solid var(--sep);
@@ -653,7 +656,7 @@ body.config-body { overflow: auto; height: auto; }
   display: flex; align-items: center; gap: 16px;
 }
 
-.cfg-msg { font-size: 0.85rem; color: var(--red); }
+.cfg-msg { font-size: 0.85rem; color: var(--text); }
 .spinner.hidden { display: none; }
 
 /* ── Bollard cards w konfiguracji ─────────────────────────────────────────── */
@@ -770,7 +773,7 @@ body.config-body { overflow: auto; height: auto; }
 [data-theme="light"] .boll-line-badge { color: var(--gold); background: var(--sep); }
 [data-theme="light"] .dep-veh-num.live { color: var(--green); }
 [data-theme="light"] .icon-wheelchair.full    { color: var(--green); }
-[data-theme="light"] .icon-wheelchair.partial { color: #b8860b; }
+[data-theme="light"] .icon-wheelchair.partial { color: var(--gold); }
 [data-theme="light"] .icon-ac.active { color: var(--blue); }
 [data-theme="light"] .dep-minutes.realtime  { color: var(--green); }
 [data-theme="light"] .dep-minutes.scheduled { color: #5a5040; }
@@ -1036,38 +1039,36 @@ body.config-body { overflow: auto; height: auto; }
 }
 
 .sb-attribution {
-  font-size: 0.6rem;
-  color: var(--dim);
-  opacity: 0.6;
+  font-size: 0.7rem;
+  color: inherit;
 }
 .sb-attribution a {
-  color: var(--dim);
+  color: inherit;
   text-decoration: none;
 }
 .sb-attribution a:hover { opacity: 0.8; }
 
 .sb-ztm {
-  font-size: 0.6rem;
-  color: var(--dim);
-  opacity: 0.6;
+  font-size: 0.7rem;
+  color: inherit;
 }
 .sb-ztm a {
-  color: var(--dim);
+  color: inherit;
   text-decoration: none;
 }
 .sb-ztm a:hover { opacity: 0.8; }
 
 /* ── Poprawki czytelności motywu ciemnego ─────────────────────────────────── */
 :root .tile-header                { color: #a0b0cc; }
-:root .bollard-symbol             { color: #6080aa; }
+:root .bollard-symbol             { color: #7f9bc4; }
 :root .weather-details            { color: #a0b4cc; }
 :root .forecast-desc              { color: #a0b4cc; }
 :root .t-min                      { color: #7090aa; }
 :root .statusbar                  { color: #8899bb; }
-:root .dep-header .dep-grid span  { color: #6a7d99; }
+:root .dep-header .dep-grid span  { color: #8fa1c0; }
 :root .dep-direction              { color: #c8d8ee; }
 :root .dep-current                { color: #7090aa; }
-:root .dep-current.live           { color: #5dade2; }
+:root .dep-current.live           { color: var(--blue); }
 
 /* ── Poprawki czytelności motywu jasnego ──────────────────────────────────── */
 [data-theme="light"] .tile-header               { color: #3a2e00; }
@@ -1076,21 +1077,22 @@ body.config-body { overflow: auto; height: auto; }
 [data-theme="light"] .forecast-desc             { color: #3a3020; }
 [data-theme="light"] .t-min                     { color: #6a5a30; }
 [data-theme="light"] .statusbar                 { color: #5a5040; }
-[data-theme="light"] .dep-header .dep-grid span { color: #6a5a30; }
+[data-theme="light"] .dep-header .dep-grid span { color: #4f4320; }
 [data-theme="light"] .dep-direction             { color: #1a1a1a; }
 [data-theme="light"] .dep-current               { color: #4a3a10; }
 [data-theme="light"] .dep-sched                 { color: #1a1a1a; }
 [data-theme="light"] .dep-minutes               { color: #1a1a1a; }
 [data-theme="light"] .dep-real                  { color: #3a3020; }
-[data-theme="light"] .cal-date-label            { color: #7a6a40; }
+[data-theme="light"] .dep-real.realtime         { color: var(--green); }
+[data-theme="light"] .cal-date-label            { color: #6b5c35; }
 [data-theme="light"] .cal-date-label.today      { color: var(--red);  }
 [data-theme="light"] .cal-date-label.tomorrow   { color: var(--gold); }
 [data-theme="light"] .cal-date-label.soon       { color: var(--blue); }
 [data-theme="light"] .cal-date-label.holiday    { color: var(--red); font-weight: bold; }
 [data-theme="light"] .cal-summary               { color: #1a1a1a; }
-[data-theme="light"] .waste-day-label           { color: #7a6a40; }
-[data-theme="light"] .waste-day-label.today      { color: #c0392b; }
-[data-theme="light"] .waste-day-label.tomorrow   { color: #8B6000; }
+[data-theme="light"] .waste-day-label           { color: #6b5c35; }
+[data-theme="light"] .waste-day-label.today      { color: var(--red); }
+[data-theme="light"] .waste-day-label.tomorrow   { color: var(--gold); }
 [data-theme="light"] .waste-item-label           { color: #3a3020; }
 
 /* Kalendarz — tło dzisiejszego */
@@ -1136,6 +1138,8 @@ body.config-body { overflow: auto; height: auto; }
   overflow-y: auto;
   height: calc(100% - 30px);
 }
+/* Wiersze nie mogą się ściskać — przy nadmiarze treści przewija się cały kafelek */
+.sports-body > * { flex-shrink: 0; }
 
 .sport-row {
   display: grid;
@@ -1305,4 +1309,7 @@ body.config-body { overflow: auto; height: auto; }
     min-height: calc(var(--h, 3) * var(--row-h));
   }
   .statusbar { position: static; flex-wrap: wrap; height: auto; }
+  .weather-split { flex-direction: column; }
+  .weather-left  { border-right: none; padding-right: 0; width: 100%; }
+  .weather-right { width: 100%; }
 }

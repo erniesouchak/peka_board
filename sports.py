@@ -32,11 +32,14 @@ from typing import Optional
 
 import requests
 
+from fsutil import write_text_atomic
+
 log = logging.getLogger(__name__)
 
 BOARD_CONFIG_PATH = Path("board_config.json")
 CACHE_PATH        = Path("sports_cache.json")
 CACHE_TTL         = 3600  # 1 godzina
+RETRY_AFTER_FAIL  = 300   # 5 minut do ponowienia po nieudanym odświeżeniu
 
 ESPN_SOCCER   = "https://site.api.espn.com/apis/v2/sports/soccer/{league}/standings"
 ESPN_NFL      = "https://site.api.espn.com/apis/v2/sports/football/nfl/standings?level=3"
@@ -120,29 +123,63 @@ class Sports:
         self._fetch_all()
 
     def _fetch_all(self):
-        data = {"ts": time.time(), "soccer": [], "nfl": [], "mlb": []}
+        prev  = self._cache or {}
+        data  = {"ts": time.time(), "soccer": [], "nfl": [], "mlb": []}
+        fresh = False  # czy cokolwiek udało się pobrać na świeżo
 
-        # Piłka nożna
+        # Piłka nożna — przy błędzie zostaw poprzedni wpis tej ligi
         for sc in self._soccer:
             result = self._fetch_soccer(sc["league"], sc["team"], sc.get("name", ""))
             if result:
                 result["league_key"] = sc["league"]
                 data["soccer"].append(result)
+                fresh = True
+            else:
+                old = next((e for e in prev.get("soccer", [])
+                            if e.get("league_key") == sc["league"]), None)
+                if old:
+                    data["soccer"].append(old)
 
         # NFL
         if self._nfl_team:
             data["nfl"] = self._fetch_nfl_division()
+            if data["nfl"]:
+                fresh = True
+            elif prev.get("nfl"):
+                data["nfl"] = prev["nfl"]
 
         # MLB
         if self._mlb_team:
             data["mlb"] = self._fetch_mlb_division()
+            if data["mlb"]:
+                fresh = True
+            elif prev.get("mlb"):
+                data["mlb"] = prev["mlb"]
+
+        # Nic nie pobrano, a mamy stare dane — "stale beats no data":
+        # zostaw poprzedni cache, nie zapisuj pliku, ponów za RETRY_AFTER_FAIL.
+        if not fresh and prev:
+            log.warning("Sports: odświeżenie nieudane, zachowuję poprzednie dane (ponowienie za %ds)",
+                        RETRY_AFTER_FAIL)
+            self._last_fetch = time.time() - CACHE_TTL + RETRY_AFTER_FAIL
+            return
+
+        # Nic nie pobrano i nie ma starych danych (np. zimny start przy awarii ESPN):
+        # nie utrwalaj pustego wyniku na godzinę — ponów za RETRY_AFTER_FAIL.
+        configured = bool(self._soccer or self._nfl_team or self._mlb_team)
+        if not fresh and configured:
+            data["nfl_division"] = self._nfl_division
+            data["mlb_division"] = self._mlb_division
+            self._cache = data
+            self._last_fetch = time.time() - CACHE_TTL + RETRY_AFTER_FAIL
+            return
 
         data["nfl_division"] = self._nfl_division
         data["mlb_division"] = self._mlb_division
         self._cache = data
         self._last_fetch = data["ts"]
         try:
-            CACHE_PATH.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            write_text_atomic(CACHE_PATH, json.dumps(data, ensure_ascii=False))
         except Exception as e:
             log.warning("Sports: błąd zapisu cache: %s", e)
 
@@ -435,7 +472,13 @@ class Sports:
             self._scores_fetch_ts = now
             return self._scores_cache
 
-        result = {k: (v or {}) for k, v in raw.items()}
+        # Częściowa porażka: dla klucza, który padł, zostaw poprzednią wartość
+        result = {}
+        for k, v in raw.items():
+            if v is None and k in self._scores_cache:
+                result[k] = self._scores_cache[k]
+            else:
+                result[k] = v or {}
 
         self._scores_cache    = result
         self._scores_fetch_ts = now

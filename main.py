@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 from contextlib import asynccontextmanager
 from datetime import datetime, date
 from pathlib import Path
@@ -24,8 +25,9 @@ from gtfs_static import GTFSStatic
 from gtfs_rt import GTFSRealtime
 from peka_vm import PekaVM
 from waste_schedule import WasteSchedule
-from photos import PhotoManager
-from weather import Weather
+from photos import PhotoManager, IMAGE_EXTS
+from weather import Weather, DEFAULT_LAT, DEFAULT_LON
+from fsutil import write_text_atomic
 from calendar_ical import CalendarICal
 from sports import Sports
 
@@ -49,7 +51,13 @@ def _initial_theme() -> str:
         except Exception:
             pass
     h = datetime.now().hour
-    return "dark" if h >= dark_from or h < dark_until else "light"
+    if dark_from > dark_until:      # okres ciemny przechodzi przez północ
+        dark = h >= dark_from or h < dark_until
+    elif dark_from < dark_until:    # okres ciemny w obrębie jednej doby
+        dark = dark_from <= h < dark_until
+    else:
+        dark = False
+    return "dark" if dark else "light"
 
 _current_theme: str = _initial_theme()
 _theme_subscribers: list[asyncio.Queue] = []
@@ -69,22 +77,37 @@ calendar       = CalendarICal()
 sports_data    = Sports()
 
 
+class ConfigCorruptError(Exception):
+    """board_config.json istnieje, ale nie da się go odczytać / sparsować."""
+
+
 def _get_config_password() -> str:
-    """Wczytaj hasło do config-page z board_config.json."""
+    """Wczytaj hasło do config-page z board_config.json.
+
+    Domyślne "admin" tylko dla braku pliku lub braku klucza (pierwsze uruchomienie).
+    Uszkodzony plik → ConfigCorruptError (nie wolno cofać hasła do domyślnego).
+    """
     if BOARD_CONFIG_PATH.exists():
         try:
             cfg = json.loads(BOARD_CONFIG_PATH.read_text(encoding="utf-8"))
             pwd = cfg.get("config_password", "")
-            if pwd:
-                return pwd
-        except Exception:
-            pass
+        except Exception as e:
+            log.error("Uszkodzony board_config.json: %s", e)
+            raise ConfigCorruptError(str(e)) from e
+        if pwd:
+            return str(pwd)
     return "admin"  # domyślne, jeśli brak konfiguracji
 
 
 def verify_auth(credentials: HTTPBasicCredentials = Depends(_http_security)):
     """Dependency sprawdzające HTTP Basic Auth dla config-page."""
-    correct_password = _get_config_password()
+    try:
+        correct_password = _get_config_password()
+    except ConfigCorruptError:
+        raise HTTPException(
+            status_code=503,
+            detail="Konfiguracja uszkodzona — popraw board_config.json",
+        )
     correct_username = "peka"
     ok = (
         secrets.compare_digest(credentials.username.encode(), correct_username.encode())
@@ -118,7 +141,7 @@ def load_boards() -> dict:
 
 
 def save_boards(data: dict):
-    BOARDS_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_text_atomic(BOARDS_PATH, json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 async def _broadcast_boards(event: dict):
@@ -135,7 +158,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         log.error("Błąd ładowania GTFS: %s", e)
     try:
-        waste_schedule.ensure_loaded(rejon="V")
+        await asyncio.to_thread(waste_schedule.ensure_loaded, "V")
     except Exception as e:
         log.error("Błąd ładowania harmonogramu wywozów: %s", e)
     try:
@@ -163,11 +186,17 @@ templates = Jinja2Templates(directory="templates")
 
 
 async def _theme_watcher():
+    global _current_theme
+    last_expected = _initial_theme()
     try:
         while True:
             await asyncio.sleep(60)
             expected = _initial_theme()
-            global _current_theme
+            # Reaguj tylko na zmianę harmonogramu (granica godziny / edycja godzin),
+            # żeby nie cofać ręcznego przełączenia motywu.
+            if expected == last_expected:
+                continue
+            last_expected = expected
             if expected != _current_theme:
                 _current_theme = expected
                 for q in _theme_subscribers:
@@ -189,12 +218,15 @@ async def _gtfs_watcher():
                         or not (gtfs_static._feed_start_date <= today
                                 <= gtfs_static._feed_end_date)):
                     log.info("Paczka GTFS wygasła — pobieram nową…")
-                    gtfs_static._loaded = False
                     # Pobieranie + parsowanie trwa kilkanaście sekund — nie może
                     # blokować event loopu, na którym żyją strumienie SSE.
                     # Wykluczalność między wątkami zapewnia teraz GTFSStatic._build_lock.
                     await asyncio.to_thread(gtfs_static.ensure_loaded)
-                    log.info("Paczka GTFS zaktualizowana automatycznie.")
+                    s0, e0 = gtfs_static._feed_start_date, gtfs_static._feed_end_date
+                    if s0 is not None and e0 is not None and s0 <= date.today() <= e0:
+                        log.info("Paczka GTFS zaktualizowana automatycznie.")
+                    else:
+                        log.warning("Brak paczki GTFS obejmującej dzisiejszą datę — spróbuję ponownie.")
                 else:
                     log.debug("Paczka GTFS aktualna do %s.", gtfs_static._feed_end_date)
 
@@ -316,21 +348,38 @@ async def api_set_active_board(request: Request):
 
     Bez auth — żeby keypad / timer / zdalne wywołania były proste w sieci lokalnej.
     """
-    data = await request.json()
+    try:
+        data = await request.json()
+    except Exception:
+        data = None
+    if not isinstance(data, dict):
+        return JSONResponse({"error": "Oczekiwano obiektu JSON"}, status_code=400)
     cfg = load_boards()
     n = len(cfg.get("boards", []))
     if n == 0:
         return JSONResponse({"error": "Brak skonfigurowanych tablic"}, status_code=409)
-    cur = int(cfg.get("active", 0))
-    if "index" in data:
-        new = int(data["index"])
-    elif "delta" in data:
-        new = cur + int(data["delta"])
-    else:
-        return JSONResponse({"error": "Podaj 'index' lub 'delta'"}, status_code=400)
+    try:
+        cur = int(cfg.get("active", 0))
+    except (TypeError, ValueError):
+        cur = 0
+    try:
+        if "index" in data:
+            new = int(data["index"])
+        elif "delta" in data:
+            new = cur + int(data["delta"])
+        else:
+            return JSONResponse({"error": "Podaj 'index' lub 'delta'"}, status_code=400)
+    except (TypeError, ValueError):
+        return JSONResponse({"error": "'index' / 'delta' musi być liczbą całkowitą"}, status_code=400)
     new = new % n  # zawijanie (next/prev działa w pętli)
+    if new == cur:
+        return {"ok": True, "active": new}  # bez zapisu na kartę SD i bez broadcastu
     cfg["active"] = new
-    save_boards(cfg)
+    try:
+        save_boards(cfg)
+    except OSError as e:
+        log.error("Błąd zapisu boards.json: %s", e)
+        return JSONResponse({"error": f"Nie można zapisać pliku: {e}"}, status_code=500)
     await _broadcast_boards({"type": "active", "active": new})
     log.info("Aktywna tablica → %d", new)
     return {"ok": True, "active": new}
@@ -366,12 +415,15 @@ async def api_get_board_settings(_auth=Depends(verify_auth)):
             cfg = json.loads(BOARD_CONFIG_PATH.read_text(encoding="utf-8"))
         except Exception:
             pass
+    weather_cfg = cfg.get("weather", {})
+    if not isinstance(weather_cfg, dict):
+        weather_cfg = {}
     return {
         "sports":   cfg.get("sports",   {}),
         "photos":   cfg.get("photos",   {}),
         "calendar": cfg.get("calendar", {}),
-        "synology": cfg.get("synology", {}),
-        "weather":  cfg.get("weather",  {"lat": 52.4064, "lon": 16.9252}),
+        "weather":  {"lat": weather_cfg.get("lat", DEFAULT_LAT),
+                     "lon": weather_cfg.get("lon", DEFAULT_LON)},
         "theme":    cfg.get("theme",    {"dark_from": 21, "dark_until": 7}),
     }
 
@@ -379,23 +431,36 @@ async def api_get_board_settings(_auth=Depends(verify_auth)):
 @app.post("/api/board-settings")
 async def api_save_board_settings(request: Request, _auth=Depends(verify_auth)):
     """Zapisz sekcje konfiguracyjne do board_config.json i przeładuj moduły."""
-    data = await request.json()
+    try:
+        data = await request.json()
+    except Exception:
+        data = None
+    if not isinstance(data, dict):
+        return JSONResponse({"error": "Oczekiwano obiektu JSON"}, status_code=400)
     # Wczytaj istniejący config lub zacznij od pustego słownika
     cfg: dict = {}
     if BOARD_CONFIG_PATH.exists():
         try:
             cfg = json.loads(BOARD_CONFIG_PATH.read_text(encoding="utf-8"))
-        except Exception:
-            pass
+            if not isinstance(cfg, dict):
+                raise ValueError("oczekiwano obiektu JSON")
+        except Exception as e:
+            log.error("Uszkodzony board_config.json — nie nadpisuję: %s", e)
+            return JSONResponse(
+                {"error": "Plik board_config.json jest uszkodzony — popraw go ręcznie"},
+                status_code=500)
     # Nadpisz przesłane sekcje
-    for section in ("sports", "photos", "calendar", "synology", "weather", "theme"):
+    for section in ("sports", "photos", "calendar", "weather", "theme"):
         if section in data:
             cfg[section] = data[section]
+    # Źródło Synology Photos zostało usunięte — nie zostawiaj starego passphrase w pliku
+    cfg.pop("synology", None)
     # Hasło — tylko jeśli niepuste
     if data.get("config_password"):
         cfg["config_password"] = data["config_password"]
     try:
-        BOARD_CONFIG_PATH.write_text(
+        write_text_atomic(
+            BOARD_CONFIG_PATH,
             json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8"
         )
     except OSError as e:
@@ -424,7 +489,7 @@ def search_stops(q: str = ""):
 
 
 @app.get("/api/debug/rt")
-def api_debug_rt(stop: str = ""):
+def api_debug_rt(stop: str = "", _auth=Depends(verify_auth)):
     """Diagnostyka RT: porównaj trip_idy z RT feedu z overnight odjazdami na przystanku."""
     try:
         gtfs_rt.refresh_if_stale()
@@ -565,6 +630,8 @@ def api_soccer_leagues():
 @app.get("/api/sports/soccer-league")
 def api_soccer_league_info(id: str):
     """Zwróć nazwę ligi soccer na podstawie ID ESPN (np. eng.1, ned.2)."""
+    if not re.fullmatch(r"[a-z0-9._-]{1,40}", id):
+        return JSONResponse({"error": "Nieprawidłowe ID ligi"}, status_code=400)
     try:
         for lg in sports_data.get_soccer_leagues():
             if lg.get("id") == id:
@@ -633,26 +700,19 @@ def api_photo_random():
 def api_photo_local(filename: str):
     """Serwuj zdjęcie z lokalnego folderu."""
     from fastapi.responses import FileResponse
-    import re
     # Zabezpieczenie przed path traversal
-    if re.search(r"[/\\]|\.\.", filename):
+    if "/" in filename or "\\" in filename or filename in (".", ".."):
         return JSONResponse({"error": "Nieprawidłowa nazwa pliku"}, status_code=400)
     if photos.local_path is None:
         return JSONResponse({"error": "Lokalny folder nie skonfigurowany"}, status_code=503)
     file_path = photos.local_path / filename
+    if file_path.resolve().parent != photos.local_path.resolve():
+        return JSONResponse({"error": "Nieprawidłowa nazwa pliku"}, status_code=400)
+    if file_path.suffix.lower() not in IMAGE_EXTS:
+        return JSONResponse({"error": "Nieobsługiwany typ pliku"}, status_code=400)
     if not file_path.is_file():
         return JSONResponse({"error": "Nie znaleziono pliku"}, status_code=404)
     return FileResponse(str(file_path))
-
-
-@app.get("/api/photo/{photo_id}")
-def api_photo_proxy(photo_id: int, cache_key: str = ""):
-    """Proxy zdjęcia z Synology."""
-    from fastapi.responses import Response
-    data = photos.fetch_photo_bytes(photo_id, cache_key)
-    if not data:
-        return JSONResponse({"error": "Nie znaleziono zdjęcia"}, status_code=404)
-    return Response(content=data, media_type="image/jpeg")
 
 
 @app.get("/api/waste")

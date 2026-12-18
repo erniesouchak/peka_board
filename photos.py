@@ -1,23 +1,20 @@
 """
 photos.py – menedżer źródeł zdjęć dla PEKA Board
 
-Obsługuje trzy źródła:
-  "synology"     – publiczny album Synology Photos (istniejący moduł)
-  "local_folder" – losowe zdjęcie z lokalnego folderu
+Obsługuje dwa źródła:
+  "local_folder" – losowe zdjęcie z lokalnego folderu (domyślne)
   "url_list"     – losowy URL z podanej listy
 
 Konfiguracja w board_config.json:
 {
   "photos": {
-    "source": "synology",          // lub "local_folder" / "url_list"
+    "source": "local_folder",      // lub "url_list"
     "local_path": "/home/ernie/photos",
     "urls": ["https://..."]
-  },
-  "synology": { "url": "...", "passphrase": "..." }
+  }
 }
 
-Jeśli sekcja "photos" jest nieobecna, a "synology" jest skonfigurowany,
-zachowanie jest wsteczne-kompatybilne (używa Synology).
+Stara wartość "synology" (źródło usunięte) jest traktowana jak "local_folder".
 """
 
 from __future__ import annotations
@@ -27,8 +24,7 @@ import logging
 import random
 from pathlib import Path
 from typing import Optional
-
-from synology_photos import SynologyPhotos
+from urllib.parse import quote
 
 log = logging.getLogger(__name__)
 
@@ -42,23 +38,30 @@ class PhotoManager:
     """Fasada łącząca różne źródła zdjęć."""
 
     def __init__(self):
-        self._source: str = "synology"
+        self._source: str = "local_folder"
         self._local_path: Path | None = None
         self._url_list: list[str] = []
-        self._synology = SynologyPhotos()
         self._configured = False
 
     # ── Konfiguracja ──────────────────────────────────────────────────────────
 
     def load_config(self):
         """Wczytaj konfigurację z board_config.json."""
+        # Wyzeruj stan — load_config() jest wołane ponownie po każdym zapisie ustawień
+        self._configured = False
+        self._local_path = None
+        self._url_list = []
         if not BOARD_CONFIG_PATH.exists():
             log.info("Brak board_config.json — moduł zdjęć wyłączony")
             return
         try:
             cfg = json.loads(BOARD_CONFIG_PATH.read_text(encoding="utf-8"))
             photos_cfg = cfg.get("photos", {})
-            self._source = photos_cfg.get("source", "synology")
+            stored = photos_cfg.get("source", "local_folder")
+            if stored == "synology":
+                log.warning("Zdjęcia: Synology Photos nie jest już obsługiwane — używam lokalnego folderu")
+            # Każda wartość inna niż "url_list" (też stara "synology") → lokalny folder
+            self._source = "url_list" if stored == "url_list" else "local_folder"
 
             if self._source == "local_folder":
                 path_str = photos_cfg.get("local_path", "")
@@ -72,18 +75,13 @@ class PhotoManager:
                 else:
                     log.warning("Zdjęcia: brak local_path w konfiguracji")
 
-            elif self._source == "url_list":
+            else:  # "url_list"
                 self._url_list = photos_cfg.get("urls", [])
                 self._configured = bool(self._url_list)
                 if self._configured:
                     log.info("Zdjęcia: lista URL (%d pozycji)", len(self._url_list))
                 else:
                     log.warning("Zdjęcia: pusta lista URL")
-
-            else:  # domyślnie "synology"
-                self._source = "synology"
-                self._synology.load_config()
-                self._configured = self._synology.is_configured
 
         except Exception as e:
             log.warning("Błąd odczytu konfiguracji zdjęć: %s", e)
@@ -102,12 +100,7 @@ class PhotoManager:
             return self._get_local_photo()
         elif self._source == "url_list":
             return self._get_url_photo()
-        else:
-            return self._synology.get_random_photo()
-
-    def fetch_photo_bytes(self, photo_id: int, cache_key: str = "") -> Optional[bytes]:
-        """Proxy dla Synology — pobiera bajty zdjęcia."""
-        return self._synology.fetch_photo_bytes(photo_id, cache_key)
+        return None
 
     # ── Źródła ───────────────────────────────────────────────────────────────
 
@@ -124,7 +117,7 @@ class PhotoManager:
             return None
         chosen = random.choice(images)
         return {
-            "proxy_url": f"/api/photo/local/{chosen.name}",
+            "proxy_url": f"/api/photo/local/{quote(chosen.name, safe='')}",
             "source":    "local",
         }
 

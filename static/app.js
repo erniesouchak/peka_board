@@ -66,38 +66,54 @@ function renderWeather(el, data) {
 
   const det = el.querySelector(".w-details");
   if (det) det.innerHTML = `
-    ${c.description}<br>
+    ${esc(c.description)}<br>
     Odczuwalna ${c.feels_like}°C &nbsp;·&nbsp; Wilgotność ${c.humidity}%<br>
-    Wiatr ${c.wind_speed} m/s ${c.wind_dir}
+    Wiatr ${c.wind_speed} m/s ${esc(c.wind_dir)}
     ${c.precip > 0 ? `&nbsp;·&nbsp; Opady ${c.precip} mm` : ""}`;
 
   const fcEl = el.querySelector(".weather-forecast");
   if (fcEl) fcEl.innerHTML = (data.forecast || []).map(d => `
     <div class="forecast-day">
-      <span class="forecast-day-name">${d.day}</span>
-      <span class="forecast-desc">${d.description}</span>
-      <img src="/static/weather-icons/${d.icon}.svg" class="forecast-icon-svg" alt="${d.description}">
+      <span class="forecast-day-name">${esc(d.day)}</span>
+      <span class="forecast-desc">${esc(d.description)}</span>
+      <img src="/static/weather-icons/${esc(d.icon)}.svg" class="forecast-icon-svg" alt="${esc(d.description)}">
       <span class="forecast-temps"><span class="t-max">${d.t_max}°</span><span class="t-min"> / ${d.t_min}°</span></span>
     </div>`).join("");
 
   const hrEl = el.querySelector(".weather-hourly");
   if (hrEl) hrEl.innerHTML = (data.hourly || []).map(h => `
     <div class="forecast-day">
-      <span class="forecast-day-name hourly-label">${h.label}</span>
-      <span class="forecast-desc">${h.description}</span>
-      <img src="/static/weather-icons/${h.icon}.svg" class="forecast-icon-svg" alt="${h.description}">
+      <span class="forecast-day-name hourly-label">${esc(h.label)}</span>
+      <span class="forecast-desc">${esc(h.description)}</span>
+      <img src="/static/weather-icons/${esc(h.icon)}.svg" class="forecast-icon-svg" alt="${esc(h.description)}">
       <span class="forecast-temps"><span class="t-max">${h.temp}°</span></span>
     </div>`).join("");
 }
 
 // ── Kalendarz ──────────────────────────────────────────────────────────────────
+// Błąd pobrania: zostaw poprawnie wyrenderowane dane, a ponowną próbę zrób po 60 s
+// (najwyżej jedna oczekująca próba na element).
+function fetchFailed(el, retryFn) {
+  if (el.dataset.loaded !== "1") {
+    el.innerHTML = "<div class='cal-placeholder'>Błąd ładowania</div>";
+  }
+  if (el._retryTimer) return;
+  el._retryTimer = setTimeout(() => {
+    el._retryTimer = null;
+    if (el.isConnected) retryFn(el);
+  }, 60000);
+}
+
 async function fetchCalendar(el) {
   try {
     const r = await fetch("/api/calendar");
-    if (!r.ok) return;
-    renderCalendar(el, await r.json());
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const data = await r.json();
+    if (!Array.isArray(data)) throw new Error("zła odpowiedź");
+    renderCalendar(el, data);
+    el.dataset.loaded = "1";
   } catch(e) {
-    el.innerHTML = "<div class='cal-placeholder'>Błąd ładowania</div>";
+    fetchFailed(el, fetchCalendar);
   }
 }
 
@@ -114,10 +130,10 @@ function renderCalendar(el, events) {
                      : isToday    ? "today"
                      : isTomorrow ? "tomorrow"
                      : isSoon     ? "soon" : "";
-    const time = ev.all_day ? "" : `<span class="cal-time">${ev.start_time}</span>`;
+    const time = ev.all_day ? "" : `<span class="cal-time">${esc(ev.start_time)}</span>`;
     return `
       <div class="cal-event ${isToday ? 'cal-today' : ''}">
-        <div class="cal-date-label ${labelClass}">${ev.date_label}</div>
+        <div class="cal-date-label ${labelClass}">${esc(ev.date_label)}</div>
         <div class="cal-event-main">${time}<span class="cal-summary">${esc(ev.summary)}</span></div>
       </div>`;
   }).join("");
@@ -127,24 +143,28 @@ function renderCalendar(el, events) {
 async function fetchWaste(el) {
   try {
     const r = await fetch("/api/waste");
-    renderWaste(el, await r.json());
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const data = await r.json();
+    if (!Array.isArray(data)) throw new Error("zła odpowiedź");
+    renderWaste(el, data);
+    el.dataset.loaded = "1";
   } catch(e) {
-    el.innerHTML = "<div class='cal-placeholder'>Błąd ładowania</div>";
+    fetchFailed(el, fetchWaste);
   }
 }
 
 function renderWaste(el, data) {
   if (!data || !data.length) {
-    el.innerHTML = "<div class='waste-ok'>✓ Brak wywozu w ciągu 3 dni</div>";
+    el.innerHTML = "<div class='waste-ok'>✓ Brak wywozu w najbliższych dniach</div>";
     return;
   }
   el.innerHTML = data.map(day => `
     <div class="waste-day">
-      <span class="waste-day-label ${day.days_until === 0 ? 'today' : day.days_until === 1 ? 'tomorrow' : ''}">${day.date_label}</span>
+      <span class="waste-day-label ${day.days_until === 0 ? 'today' : day.days_until === 1 ? 'tomorrow' : ''}">${esc(day.date_label)}</span>
       <span class="waste-icons">
         ${day.items.map(item =>
-          `<span class="waste-item" style="color:${item.color}" title="${item.label}">
-            <i class="fa-solid ${item.icon}"></i><span class="waste-item-label">${item.label}</span>
+          `<span class="waste-item" style="color:${esc(item.color)}" title="${esc(item.label)}">
+            <i class="fa-solid ${esc(item.icon)}"></i><span class="waste-item-label">${esc(item.label)}</span>
           </span>`).join("")}
       </span>
     </div>`).join("");
@@ -157,7 +177,11 @@ async function fetchPhoto(el) {
     if (!r.ok) return;
     const data = await r.json();
     if (data.proxy_url) {
-      el.innerHTML = `<img src="${data.proxy_url}" alt="Zdjęcie" class="photo-img">`;
+      const img = document.createElement("img");
+      img.className = "photo-img";
+      img.alt = "Zdjęcie";
+      img.src = data.proxy_url;
+      el.replaceChildren(img);
     }
   } catch(e) {}
 }
@@ -209,23 +233,23 @@ function renderGameRow(sc) {
   const fmt = (g) => {
     if (!g) return "";
     const d  = new Date(g.date);
-    const vs = g.home ? `vs ${g.opp}` : `@ ${g.opp}`;
+    const vs = g.home ? `vs ${esc(g.opp)}` : `@ ${esc(g.opp)}`;
     let scorersInline = "";
     if (g.scorers && g.scorers.length > 0) {
       scorersInline = `<span class="sport-scorers-inline">` +
         g.scorers.map(s => {
           const og = s.own_goal ? " (og)" : "";
           const cls = s.is_ours ? "sport-scorer-ours" : "sport-scorer-opp";
-          return `<span class="${cls}">${esc(s.name)}${og} ${s.minute}'</span>`;
+          return `<span class="${cls}">${esc(s.name)}${og} ${esc(s.minute)}'</span>`;
         }).join(" · ") + `</span>`;
     }
     if (g.status === "post") {
       const icon = g.won === true ? "✓" : g.won === false ? "✗" : "=";
       const cls  = g.won === true ? "sport-win" : g.won === false ? "sport-loss" : "sport-draw";
-      return `<div class="sport-game-row ${cls}">${icon} ${vs} <span class="sport-score-val">${g.our_score}–${g.opp_score}</span>${scorersInline}</div>`;
+      return `<div class="sport-game-row ${cls}">${icon} ${vs} <span class="sport-score-val">${esc(g.our_score)}–${esc(g.opp_score)}</span>${scorersInline}</div>`;
     } else if (g.status === "in") {
       const clock = g.game_clock ? ` <span class="sport-live-clock">${esc(g.game_clock)}</span>` : "";
-      return `<div class="sport-game-row sport-live"><span class="sport-live-dot">●</span> LIVE${clock} ${vs} <span class="sport-score-val">${g.our_score}–${g.opp_score}</span>${scorersInline}</div>`;
+      return `<div class="sport-game-row sport-live"><span class="sport-live-dot">●</span> LIVE${clock} ${vs} <span class="sport-score-val">${esc(g.our_score)}–${esc(g.opp_score)}</span>${scorersInline}</div>`;
     } else {
       const time = d.toLocaleString("pl-PL", {weekday:"short", day:"numeric", month:"numeric", hour:"2-digit", minute:"2-digit"});
       return `<div class="sport-game-row sport-next">→ ${vs} ${time}</div>`;
@@ -485,9 +509,13 @@ function teardown() {
 async function loadBoards() {
   try {
     const r = await fetch("/api/boards");
-    boardsData = await r.json();
+    if (!r.ok) return false;
+    const data = await r.json();
+    if (!data || typeof data !== "object" || !Array.isArray(data.boards)) return false;
+    boardsData = data;
+    return true;
   } catch(e) {
-    boardsData = { active: 0, boards: [] };
+    return false;
   }
 }
 
@@ -574,11 +602,11 @@ function initBoardStream() {
   es.onmessage = async (e) => {
     let ev; try { ev = JSON.parse(e.data); } catch(_) { return; }
     if (ev.type === "reload") {
-      await loadBoards();
+      if (!(await loadBoards())) return;  // zostaw bieżącą tablicę
       activeIndex = boardsData.active || 0;
       renderActiveBoard();
     } else if (ev.type === "active") {
-      if (!boardsData) await loadBoards();
+      if (!boardsData && !(await loadBoards())) return;
       if (rendered && ev.active === activeIndex) return;  // bez zbędnego przerysowania
       activeIndex = ev.active || 0;
       renderActiveBoard();
@@ -605,10 +633,24 @@ async function fetchStatus() {
     const cfg = await (await fetch("/api/board-config")).json();
     _photoIntervalMin = cfg.photo_interval_min || 5;
   } catch(e) {}
-  await loadBoards();
-  activeIndex = boardsData.active || 0;
-  renderActiveBoard();
+  // Najpierw tablice, potem strumień SSE — pierwszy event "active" trafia wtedy
+  // na już narysowaną tablicę i nie powoduje drugiego renderu.
+  const loaded = await loadBoards();
+  if (loaded) {
+    activeIndex = boardsData.active || 0;
+    renderActiveBoard();
+  }
   initBoardStream();
   fetchStatus();
   setInterval(fetchStatus, 60000);
+  if (loaded) return;
+  // Pierwsze wczytanie się nie udało — ponawiaj co 10 s (bez komunikatu "Brak tablic")
+  while (!boardsData) {
+    await new Promise(res => setTimeout(res, 10000));
+    if (boardsData) break;  // w międzyczasie załadował je (i narysował) strumień SSE
+    if (await loadBoards()) {
+      activeIndex = boardsData.active || 0;
+      renderActiveBoard();
+    }
+  }
 })();

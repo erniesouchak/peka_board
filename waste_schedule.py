@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
@@ -17,12 +18,15 @@ from typing import Optional
 import requests
 from bs4 import BeautifulSoup
 
+from fsutil import write_text_atomic
+
 log = logging.getLogger(__name__)
 
 SCHEDULE_URL   = "https://kom-lub.com.pl/aktualny-harmonogram-wywozow/"
 CACHE_PATH     = Path("waste_cache.json")
 CACHE_TTL_DAYS = 80
 CHECK_INTERVAL_DAYS = 7   # jak często sprawdzać źródło pod kątem korekt
+RETRY_AFTER_FAIL = 3600   # sekund przerwy po nieudanym pobraniu (ensure_loaded)
 
 # Mapowanie nagłówków kolumn → typ odpadu
 WASTE_TYPES = {
@@ -57,6 +61,7 @@ class WasteSchedule:
         self._loaded = False
         self._loaded_at: Optional[date] = None   # ostatnia zmiana danych
         self._checked_at: Optional[date] = None  # ostatnia weryfikacja ze źródłem
+        self._next_attempt_ts: float = 0.0       # nie pobieraj przed tym czasem (po błędzie)
 
     def ensure_loaded(self, rejon: str = "V"):
         """Załaduj dane jeśli brak lub cache starszy niż 80 dni; co 7 dni sprawdź źródło."""
@@ -67,13 +72,20 @@ class WasteSchedule:
 
         if self._loaded and self._loaded_at:
             if (today - self._loaded_at).days >= CACHE_TTL_DAYS:
-                self._fetch_and_parse(rejon)
+                self._try_fetch(rejon)
             elif (today - (self._checked_at or self._loaded_at)).days >= CHECK_INTERVAL_DAYS:
-                self._fetch_and_parse(rejon)
+                self._try_fetch(rejon)
             return
 
         log.info("Pobieram harmonogram wywozów dla rejonu %s…", rejon)
-        self._fetch_and_parse(rejon)
+        self._try_fetch(rejon)
+
+    def _try_fetch(self, rejon: str) -> None:
+        """Pobierz ze źródła, chyba że trwa przerwa po poprzednim błędzie."""
+        if time.time() < self._next_attempt_ts:
+            return
+        if not self._fetch_and_parse(rejon):
+            self._next_attempt_ts = time.time() + RETRY_AFTER_FAIL
 
     def _load_cache(self, rejon: str):
         if not CACHE_PATH.exists():
@@ -103,7 +115,7 @@ class WasteSchedule:
                 raise ValueError("pusty wynik parsowania")
         except Exception as e:
             log.error("Błąd pobierania harmonogramu: %s", e)
-            self._loaded = True   # nie ponawiaj przy każdym żądaniu
+            self._loaded = True   # dane z cache (jeśli są) wystarczą; ponowienie wg _next_attempt_ts
             return False
 
         today = date.today()
@@ -116,14 +128,15 @@ class WasteSchedule:
             self._loaded_at = today
         self._checked_at = today
         self._loaded = True
+        self._next_attempt_ts = 0.0
 
         try:
-            CACHE_PATH.write_text(json.dumps({
+            write_text_atomic(CACHE_PATH, json.dumps({
                 "loaded_at":  self._loaded_at.isoformat(),
                 "checked_at": self._checked_at.isoformat(),
                 "rejon":      rejon,
                 "schedule":   self._schedule,
-            }, ensure_ascii=False, indent=2), encoding="utf-8")
+            }, ensure_ascii=False, indent=2))
         except Exception as e:
             log.warning("Nie udało się zapisać cache harmonogramu: %s", e)
         return True

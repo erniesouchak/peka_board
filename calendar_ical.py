@@ -12,6 +12,7 @@ Konfiguracja w board_config.json:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -19,14 +20,20 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 import requests
+
+from fsutil import write_text_atomic
 
 log = logging.getLogger(__name__)
 
 BOARD_CONFIG_PATH = Path("board_config.json")
 CACHE_PATH        = Path("calendar_cache.json")
 CACHE_TTL         = 3600  # 1 godzina
+RETRY_AFTER_FAIL  = 300   # 5 minut do ponowienia po nieudanym pobraniu
+
+TZ_LOCAL = ZoneInfo("Europe/Warsaw")
 
 DAYS_PL   = ["Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela"]
 MONTHS_PL = ["stycznia","lutego","marca","kwietnia","maja","czerwca",
@@ -58,6 +65,9 @@ def is_polish_holiday(d: date) -> bool:
     fixed = {(1, 1), (6, 1), (1, 5), (3, 5), (15, 8), (1, 11), (11, 11), (25, 12), (26, 12)}
     if (d.day, d.month) in fixed:
         return True
+    # Wigilia (24.12) jest ustawowo wolna od pracy od 2025 r.
+    if d.year >= 2025 and (d.day, d.month) == (24, 12):
+        return True
     # Ruchome: Wielkanoc, Poniedziałek Wielkanocny, Zielone Świątki, Boże Ciało
     easter = _easter(d.year)
     moveable = {
@@ -75,6 +85,7 @@ class CalendarICal:
         self._events: list[dict] = []
         self._last_fetch: float = 0.0
         self._configured = False
+        self._urls_loaded = False  # czy konfiguracja była już wczytana (do wykrycia zmiany URL-i)
 
     def load_config(self):
         if not BOARD_CONFIG_PATH.exists():
@@ -88,7 +99,20 @@ class CalendarICal:
             if url:
                 urls.append(url)
             # Podmień webcal:// na https://
-            self._ical_urls = [u.replace("webcal://", "https://") for u in urls if u]
+            new_urls = [u.replace("webcal://", "https://") for u in urls if u]
+            # Zmiana źródeł: wyrzuć stare wydarzenia i cache, żeby kolejne
+            # zapytanie pobrało nowe. Zapis ustawień wywołuje to za każdym razem,
+            # więc bez zmiany cache zostaje. Pierwsze wczytanie (start) nie czyści.
+            if self._urls_loaded and new_urls != self._ical_urls:
+                self._events = []
+                self._last_fetch = 0.0
+                try:
+                    CACHE_PATH.unlink(missing_ok=True)
+                except Exception:
+                    pass
+                log.info("Kalendarz: zmieniono źródła, cache wyczyszczony")
+            self._ical_urls = new_urls
+            self._urls_loaded = True
             self._configured = bool(self._ical_urls)
             if self._configured:
                 log.info("Kalendarz iCal skonfigurowany: %d źródeł", len(self._ical_urls))
@@ -96,7 +120,7 @@ class CalendarICal:
             log.warning("Błąd odczytu konfiguracji kalendarza: %s", e)
 
     def ensure_fresh(self):
-        if self._events and time.time() - self._last_fetch < CACHE_TTL:
+        if self._last_fetch and time.time() - self._last_fetch < CACHE_TTL:
             return
         # Spróbuj z cache
         if CACHE_PATH.exists():
@@ -113,16 +137,41 @@ class CalendarICal:
     def _fetch(self):
         if not self._configured:
             return
+        # Poprzednie wydarzenia (pamięć lub plik) — na wypadek błędu pobierania
+        prev = list(self._events)
+        if not prev and CACHE_PATH.exists():
+            try:
+                prev = json.loads(CACHE_PATH.read_text(encoding="utf-8")).get("events", [])
+            except Exception:
+                prev = []
         all_events = []
+        failed = set()  # znaczniki źródeł, które się nie pobrały
         for url in self._ical_urls:
+            # Krótki znacznik źródła — nigdy sam URL (to sekret)
+            src = hashlib.sha1(url.encode()).hexdigest()[:8]
             try:
                 r = requests.get(url, timeout=15)
                 r.raise_for_status()
                 events = self._parse(r.text)
+                for ev in events:
+                    ev["src"] = src
                 all_events.extend(events)
                 log.info("Kalendarz: pobrano %d wydarzeń z %s", len(events), url[:50])
             except Exception as e:
+                failed.add(src)
                 log.warning("Błąd pobierania kalendarza %s: %s", url[:50], e)
+        if failed:
+            # Wydarzenia ze źródeł, które padły, zostają z poprzedniego pobrania
+            carried = [ev for ev in prev if ev.get("src") in failed]
+            all_events.extend(carried)
+            if len(failed) == len({hashlib.sha1(u.encode()).hexdigest()[:8] for u in self._ical_urls}):
+                # Wszystkie źródła padły — nie zapisuj pliku, ponów za RETRY_AFTER_FAIL
+                log.warning("Kalendarz: wszystkie źródła niedostępne, zachowuję poprzednie dane (%d)",
+                            len(prev))
+                if prev:
+                    self._events = prev
+                self._last_fetch = time.time() - CACHE_TTL + RETRY_AFTER_FAIL
+                return
         # Posortuj i usuń duplikaty po summary+start_date
         seen = set()
         unique = []
@@ -133,10 +182,13 @@ class CalendarICal:
                 unique.append(ev)
         self._events = unique
         self._last_fetch = time.time()
-        CACHE_PATH.write_text(json.dumps({
-            "ts":     self._last_fetch,
-            "events": self._events,
-        }, ensure_ascii=False), encoding="utf-8")
+        try:
+            write_text_atomic(CACHE_PATH, json.dumps({
+                "ts":     self._last_fetch,
+                "events": self._events,
+            }, ensure_ascii=False))
+        except Exception as e:
+            log.warning("Kalendarz: błąd zapisu cache: %s", e)
         log.info("Kalendarz: łącznie %d wydarzeń", len(self._events))
 
     def _parse(self, ical_text: str) -> list[dict]:
@@ -197,7 +249,7 @@ class CalendarICal:
         if not dtstart_raw:
             return None
 
-        start_dt, all_day = self._parse_dt(dtstart_raw)
+        start_dt, all_day = self._parse_dt(dtstart_raw, self._tzid_of(raw, "DTSTART"))
         if not start_dt:
             return None
 
@@ -210,7 +262,7 @@ class CalendarICal:
 
         end_dt = None
         if dtend_raw:
-            end_dt, _ = self._parse_dt(dtend_raw)
+            end_dt, _ = self._parse_dt(dtend_raw, self._tzid_of(raw, "DTEND"))
 
         # Filtruj stare wydarzenia (starsze niż wczoraj)
         today = date.today()
@@ -227,8 +279,19 @@ class CalendarICal:
             "start_time": start_dt.strftime("%H:%M") if not all_day else None,
         }
 
-    def _parse_dt(self, val: str) -> tuple[Optional[datetime], bool]:
-        """Parsuj datę iCal. Zwraca (datetime, all_day)."""
+    @staticmethod
+    def _tzid_of(raw: dict, prefix: str) -> Optional[str]:
+        """Wyciągnij TZID z oryginalnego klucza, np. DTSTART;TZID=America/New_York."""
+        for key in raw:
+            if key.startswith(prefix + ";"):
+                for param in key.split(";")[1:]:
+                    if param.upper().startswith("TZID="):
+                        return param[5:].strip('"')
+        return None
+
+    def _parse_dt(self, val: str, tzid: Optional[str] = None) -> tuple[Optional[datetime], bool]:
+        """Parsuj datę iCal. Zwraca (datetime, all_day). Czasy lokalne z TZID
+        spoza Europe/Warsaw są konwertowane na czas warszawski."""
         val = val.strip()
         try:
             if len(val) == 8 and val.isdigit():
@@ -237,17 +300,19 @@ class CalendarICal:
                 return dt, True
             elif "T" in val:
                 if val.endswith("Z"):
-                    # UTC — konwertuj na czas lokalny (Europe/Warsaw = UTC+1/+2)
+                    # UTC — konwertuj na czas lokalny (Europe/Warsaw, z czasem letnim wg strefy)
                     val_clean = val[:-1]
                     dt_utc = datetime.strptime(val_clean[:15], "%Y%m%dT%H%M%S")
-                    # Prosta konwersja: sprawdź czy czas letni (marzec-październik)
-                    month = dt_utc.month
-                    offset = 2 if 3 <= month <= 10 else 1
-                    dt = dt_utc + timedelta(hours=offset)
+                    dt = dt_utc.replace(tzinfo=timezone.utc).astimezone(TZ_LOCAL).replace(tzinfo=None)
                 else:
                     # Czas lokalny (z TZID)
                     val_clean = val[:15]
                     dt = datetime.strptime(val_clean, "%Y%m%dT%H%M%S")
+                    if tzid and tzid != "Europe/Warsaw":
+                        try:
+                            dt = dt.replace(tzinfo=ZoneInfo(tzid)).astimezone(TZ_LOCAL).replace(tzinfo=None)
+                        except Exception:
+                            pass  # nieznana strefa — zostaw czas bez konwersji
                 return dt, False
         except Exception as e:
             log.debug("Błąd parsowania daty %r: %s", val, e)
@@ -313,7 +378,7 @@ class CalendarICal:
                     pass
 
             result.append({
-                **ev,
+                **{k: v for k, v in ev.items() if k != "src"},  # znacznik źródła nie wychodzi do API
                 "date_label": date_label,
                 "days_until": diff,
                 "is_holiday": is_polish_holiday(start_date),

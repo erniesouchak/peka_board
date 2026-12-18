@@ -13,7 +13,7 @@ Konfigurowalny dashboard domowy (à la Home Assistant) na Raspberry Pi 5, wyświ
 - **Odjazdy ZTM Poznań** (`transit`) — dane GTFS statyczne + GTFS-RT (live, opóźnienia), z fallbackiem na `peka.poznan.pl/vm`
 - **Pogoda** (`weather`) — aktualna + prognoza (Open-Meteo, bez klucza API)
 - **Kalendarz** (`calendar`) — iCal (Google Calendar, Apple Calendar, Synology, inne)
-- **Zdjęcia** (`photos`) — trzy źródła: Synology Photos (publiczny album), folder lokalny lub lista URL-i
+- **Zdjęcia** (`photos`) — dwa źródła: folder lokalny lub lista URL-i
 - **Wywóz odpadów** (`waste`) — harmonogram KOM-LUB Luboń (kom-lub.com.pl)
 - **Sport** (`sports`) — wyniki NFL, MLB i lig piłkarskich (nieoficjalne API ESPN)
 - **Zegar** (`clock`)
@@ -52,12 +52,8 @@ Konfiguracja to dwa pliki JSON (oba gitignorowane, przykłady w `*.example`):
 ```json
 {
   "config_password": "zmien_to_haslo",
-  "synology": {
-    "url":        "http://192.168.1.100:5000",
-    "passphrase": "TwojPassphrase"
-  },
   "photos": {
-    "source":              "synology",
+    "source":              "local_folder",
     "photo_interval_min":  5,
     "local_path":          "/path/to/photos",
     "urls":                []
@@ -91,7 +87,7 @@ Konfiguracja to dwa pliki JSON (oba gitignorowane, przykłady w `*.example`):
 ```
 
 - `config_password` — hasło HTTP Basic do `/config-page` i endpointów zapisujących konfigurację
-- `photos.source` — `synology`, `local_folder` lub `url_list`
+- `photos.source` — `local_folder` (domyślnie) lub `url_list`
 - `theme` — godziny automatycznego przełączania na motyw ciemny (od 21:00 do 7:00)
 
 Dostęp do `/config-page` chroni HTTP Basic auth — login `peka`, hasło z `config_password` (domyślnie `admin`, dopóki nie ustawisz własnego w zakładce Ustawienia). Przy aktualizacji ze starszej wersji istniejący `board_config.json` działa bez zmian — nierozpoznane/stare pola (np. dawna sekcja `board`) są po prostu ignorowane.

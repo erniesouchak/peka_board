@@ -11,12 +11,15 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
 import requests
+
+from fsutil import write_text_atomic
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +30,7 @@ DEFAULT_LON = 16.875
 WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 CACHE_PATH  = Path("weather_cache.json")
 CACHE_TTL   = 1800  # 30 minut
+RETRY_AFTER_FAIL = 300  # sekund przerwy po nieudanym pobraniu
 
 # Kody WMO → opis i plik SVG (amCharts animated icons)
 WMO_CODES = {
@@ -67,6 +71,9 @@ class Weather:
         self._last_fetch: float = 0.0
         self._lat = DEFAULT_LAT
         self._lon = DEFAULT_LON
+        self._last_attempt: float = 0.0   # ostatnia nieudana próba pobrania
+        self._lock = threading.Lock()
+        self._config_loaded = False       # pierwszy load_config nie jest „zmianą” lokalizacji
 
     def load_config(self, board_config_path: Path = Path("board_config.json")):
         """Wczytaj lokalizację z board_config.json jeśli podana."""
@@ -74,8 +81,21 @@ class Weather:
             try:
                 cfg = json.loads(board_config_path.read_text(encoding="utf-8"))
                 weather = cfg.get("weather", {})
-                self._lat = float(weather.get("lat", DEFAULT_LAT))
-                self._lon = float(weather.get("lon", DEFAULT_LON))
+                lat = float(weather.get("lat", DEFAULT_LAT))
+                lon = float(weather.get("lon", DEFAULT_LON))
+                changed = self._config_loaded and (lat, lon) != (self._lat, self._lon)
+                self._lat, self._lon = lat, lon
+                self._config_loaded = True
+                if changed:
+                    # Nowa lokalizacja — stare dane są nieprawdziwe
+                    with self._lock:
+                        self._data = None
+                        self._last_fetch = 0.0
+                        self._last_attempt = 0.0
+                        try:
+                            CACHE_PATH.unlink(missing_ok=True)
+                        except Exception as e:
+                            log.warning("Nie udało się usunąć cache pogody: %s", e)
                 log.info("Pogoda: lokalizacja %.3f, %.3f", self._lat, self._lon)
             except Exception as e:
                 log.warning("Błąd odczytu lokalizacji pogody: %s", e)
@@ -84,20 +104,44 @@ class Weather:
         """Pobierz dane jeśli cache starszy niż 30 minut."""
         if self._data and time.time() - self._last_fetch < CACHE_TTL:
             return
-        # Spróbuj z cache plikowego
-        if CACHE_PATH.exists():
-            try:
-                cached = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
-                if time.time() - cached.get("ts", 0) < CACHE_TTL:
-                    self._data = cached
-                    self._last_fetch = cached["ts"]
-                    return
-            except Exception:
-                pass
-        self._fetch()
+        with self._lock:
+            if self._data and time.time() - self._last_fetch < CACHE_TTL:
+                return
+            # Po nieudanym pobraniu nie ponawiaj przez RETRY_AFTER_FAIL
+            if time.time() - self._last_attempt < RETRY_AFTER_FAIL:
+                return
+            # Spróbuj z cache plikowego
+            cached = self._read_file_cache()
+            if cached and time.time() - cached.get("ts", 0) < CACHE_TTL:
+                self._data = cached
+                self._last_fetch = cached["ts"]
+                return
+            if self._fetch():
+                self._last_attempt = 0.0
+                return
+            self._last_attempt = time.time()
+            # Brak danych w pamięci — stara pogoda lepsza niż żadna
+            if not self._data and cached:
+                self._data = cached
+                self._last_fetch = cached.get("ts", 0.0)
+                log.info("Pogoda: używam przeterminowanego cache z pliku")
 
-    def _fetch(self):
-        """Pobierz dane z Open-Meteo."""
+    def _read_file_cache(self) -> Optional[dict]:
+        """Wczytaj cache pogody z pliku (bez sprawdzania wieku)."""
+        if not CACHE_PATH.exists():
+            return None
+        try:
+            cached = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+            if not isinstance(cached, dict) or "ts" not in cached:
+                return None
+            if "lat" in cached and (cached["lat"], cached["lon"]) != (self._lat, self._lon):
+                return None   # cache dla innej lokalizacji
+            return cached
+        except Exception:
+            return None
+
+    def _fetch(self) -> bool:
+        """Pobierz dane z Open-Meteo. Zwraca True gdy się udało."""
         try:
             r = requests.get(
                 WEATHER_URL,
@@ -135,12 +179,18 @@ class Weather:
             r.raise_for_status()
             data = r.json()
             data["ts"] = time.time()
+            data["lat"], data["lon"] = self._lat, self._lon
             self._data = data
             self._last_fetch = data["ts"]
-            CACHE_PATH.write_text(json.dumps(data), encoding="utf-8")
-            log.info("Pogoda pobrana pomyślnie")
         except Exception as e:
             log.warning("Błąd pobierania pogody: %s", e)
+            return False
+        try:
+            write_text_atomic(CACHE_PATH, json.dumps(data))
+        except Exception as e:
+            log.warning("Nie udało się zapisać cache pogody: %s", e)
+        log.info("Pogoda pobrana pomyślnie")
+        return True
 
     def get_current(self) -> Optional[dict]:
         """Zwróć aktualną pogodę."""

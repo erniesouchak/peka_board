@@ -27,6 +27,8 @@ log = logging.getLogger(__name__)
 
 PEKA_VM_URL  = "https://www.peka.poznan.pl/vm/method.vm"
 CACHE_TTL    = 60   # sekund
+RETRY_AFTER_FAIL = 60   # sekund przerwy po nieudanym pobraniu (per bolard)
+STALE_MAX    = 300  # sekund — starsze pozycje pojazdów są mylące
 MATCH_WINDOW = 5    # minuty — tolerancja dopasowania linia+czas
 
 
@@ -51,6 +53,8 @@ class PekaVM:
     def __init__(self):
         # symbol → (timestamp, list[dict])
         self._cache: dict[str, tuple[float, list]] = {}
+        # symbol → czas ostatniej nieudanej próby
+        self._fail_ts: dict[str, float] = {}
         self._last_error: Optional[str] = None
         self._last_update: float = 0.0
 
@@ -98,9 +102,14 @@ class PekaVM:
         if cached and (now - cached[0]) < CACHE_TTL:
             return cached[1]
 
+        stale = cached[1] if cached and (now - cached[0]) < STALE_MAX else []
+        if now - self._fail_ts.get(symbol, 0.0) < RETRY_AFTER_FAIL:
+            return stale
+
         try:
             times = self._fetch_times(symbol)
             self._cache[symbol] = (now, times)
+            self._fail_ts.pop(symbol, None)
             self._last_error  = None
             self._last_update = now
             log.debug("VM %s: %d pojazdów RT", symbol, len(times))
@@ -108,7 +117,8 @@ class PekaVM:
         except Exception as e:
             self._last_error = str(e)
             log.warning("Błąd VM dla %s: %s", symbol, e)
-            return cached[1] if cached else []
+            self._fail_ts[symbol] = now
+            return stale
 
     # ── Wzbogacanie odjazdów ──────────────────────────────────────────────────
 

@@ -10,6 +10,7 @@ vehicle.label (np. 610/2) = linia/brygada (do wyświetlania)
 """
 
 import logging
+import threading
 import time
 from datetime import datetime
 from typing import Optional
@@ -23,6 +24,7 @@ VEHICLE_POSITIONS_URL = RT_BASE + "vehicle_positions.pb"
 TRIP_UPDATES_URL      = RT_BASE + "trip_updates.pb"
 
 CACHE_TTL = 60  # sekund
+RETRY_AFTER_FAIL = 60  # sekund przerwy po nieudanym pobraniu
 
 
 class GTFSRealtime:
@@ -36,21 +38,38 @@ class GTFSRealtime:
 
         self._last_fetch: float = 0.0
         self._fetch_error: Optional[str] = None
+        self._last_attempt: float = 0.0   # ostatnia nieudana próba pobrania
+        self._lock = threading.Lock()
 
     # ── Odświeżanie ───────────────────────────────────────────────────────────
 
     def refresh_if_stale(self):
-        if time.time() - self._last_fetch < CACHE_TTL:
+        def _skip() -> bool:
+            now = time.time()
+            return (now - self._last_fetch < CACHE_TTL
+                    or now - self._last_attempt < RETRY_AFTER_FAIL)
+
+        if _skip():
+            return
+        # Inny wątek już odświeża — nie czekaj, użyj aktualnych danych
+        if not self._lock.acquire(blocking=False):
             return
         try:
-            self._fetch_vehicle_positions()
-            self._fetch_trip_updates()
-            self._last_fetch = time.time()
-            self._fetch_error = None
-            log.debug("GTFS-RT odświeżony o %s", datetime.now().strftime("%H:%M:%S"))
-        except Exception as e:
-            self._fetch_error = str(e)
-            log.warning("Błąd GTFS-RT: %s", e)
+            if _skip():
+                return
+            try:
+                self._fetch_vehicle_positions()
+                self._fetch_trip_updates()
+                self._last_fetch = time.time()
+                self._last_attempt = 0.0
+                self._fetch_error = None
+                log.debug("GTFS-RT odświeżony o %s", datetime.now().strftime("%H:%M:%S"))
+            except Exception as e:
+                self._last_attempt = time.time()
+                self._fetch_error = str(e)
+                log.warning("Błąd GTFS-RT: %s", e)
+        finally:
+            self._lock.release()
 
     def _fetch_pb(self, url: str) -> gtfs_realtime_pb2.FeedMessage:
         r = requests.get(url, timeout=15)
