@@ -1,92 +1,90 @@
 # PEKA Board — lista na przebudowę
 
-Rzeczy odłożone do przebudowy: znane błędy, których nie naprawiamy doraźnie, oraz zmiany zbyt duże na pojedynczą poprawkę.
+Rzeczy odłożone: decyzje do podjęcia, znane ograniczenia i zmiany, których nie dało się domknąć bez dostępu do sprzętu albo źródła danych. Stan na 2026-12-18, po przebudowie na gałęzi `audyt-poprawki-bez-synology`.
 
-## Błędy do naprawy
+## Do decyzji
 
-### 1. ESPN odrzuca zakres dat w terminarzu piłkarskim (400)
+Pytania, na które `PRODUCT.md` nie ma jeszcze odpowiedzi:
 
-**Objaw:** widget sportu nie pokazuje wiersza z ostatnim i następnym meczem dla lig piłkarskich (eng.2, ned.2). W logu `ESPN: status 400` dla `scoreboard?dates=20261211-20270117`.
+- **Odległość czytania.** Z jakiej odległości tablica jest zwykle czytana w salonie — od tego zależy najmniejszy dopuszczalny rozmiar tekstu.
+- **Goście.** Czy przy gościach coś powinno być ukryte albo skrócone (np. tytuły wydarzeń z kalendarza).
 
-**Przyczyna** (zweryfikowane 2026-12-18 z devboxa):
+## Zostało do zrobienia
 
-- ESPN odrzuca **każdy** zakres `YYYYMMDD-YYYYMMDD`, nie tylko długi: 37 dni, 21 dni, 2 dni, jeden dzień (`20261218-20261218`), zakresy z przeszłości. Dotyczy też NFL i MLB.
-- Treść odpowiedzi: `{"code":400,"message":"Failed to get events endpoint."}`.
-- ESPN przyjmuje: brak parametru `dates`, pojedynczą datę `YYYYMMDD`, miesiąc `YYYYMM` (ok. 700 KB dla Championship), rok `YYYY` (ok. 1 MB).
-- Kod od początku pytał o 37 dni (−7 / +30), więc zmieniło się zachowanie ESPN, nie kod. Przenosiny usługi nie mają z tym związku.
-- NFL (zapytanie bez dat) i MLB (pojedyncze daty) działają.
+### Wygląd: więcej głębi
 
-**Miejsce w kodzie:** pętla po `self._soccer` w `Sports.get_scores()` — `sports.py`, budowanie `date_from` / `date_to`.
+Kafelki są dziś płaskie (ramka 1 px, zaokrąglenie 10 px, bez cieni). Właściciel wybrał kierunek „więcej głębi" — cienie i warstwy. To zmiana kierunku wizualnego: wymaga zaprojektowania (wartości cieni dla obu motywów, zachowanie na monitorze w jasnym salonie), a punkt odniesienia jest w `PRODUCT.md` i `DESIGN.md`.
 
-**Proponowana naprawa:** pobierać miesiącami (`?dates=YYYYMM`):
+### Porządki w stylach
 
-- bieżący miesiąc zawsze,
-- poprzedni tylko gdy w bieżącym brak `last`,
-- następny tylko gdy w bieżącym brak `next`.
+Niespójności zauważone przy spisywaniu `DESIGN.md` — nie są błędami, ale rozmywają system:
 
-Maksymalnie 3 żądania na ligę. Kształt odpowiedzi jest taki sam jak dla zakresu, więc `_fetch_scores` zostaje bez zmian, a strzelcy i stan LIVE działają dalej.
+- **Za dużo prawie takich samych rozmiarów tekstu:** na tablicy 0.65 / 0.68 / 0.7 / 0.72 / 0.75 / 0.78 / 0.8 / 0.82 / 0.85 / 0.88 / 0.9 rem. Do sprowadzenia do kilku stopni z `DESIGN.md`.
+- **Prawie takie same kolory tekstu** w motywie ciemnym (np. `#a0b0cc` i `#a0b4cc`; pięć odcieni szaroniebieskiego) oraz zaokrąglenia 5 px i 6 px używane zamiennie.
+- **Kolory ikon frakcji odpadów** przychodzą z Pythona (`WASTE_ICONS` w `waste_schedule.py`), są takie same w obu motywach i nie były sprawdzane pod kątem kontrastu na jasnym tle.
+- **Pozostałości przewijania** w regułach kafelków (`overflow: auto` w `.tile-content`, `.calendar-body`, `.sports-body`), choć tablica nie przewija.
+- **Animowane ikony pogody** nie reagują na `prefers-reduced-motion`.
+- **Strona konfiguracji:** odstępy i zaokrąglenia w `px` obok rozmiarów tekstu w `rem`; część przycisków i pól nie dziedziczy kroju pisma.
+- **Kroje pisma na kiosku:** projekt nie ładuje żadnej czcionki, a „Segoe UI" i „Consolas" nie ma na Raspberry Pi — tablica pokazuje to, co system podstawi. Warto wybrać i dołączyć czcionki lokalnie.
 
-**Alternatywa:** `teams/{id}/schedule` (wyniki) i `teams/{id}/schedule?fixture=true` (terminarz), ok. 200 KB każde. Wymaga ID drużyny i osobnego parsowania: wynik jest obiektem (`score.displayValue`), status siedzi w `competitions[0].status`, strzelców brak.
+### Sprawdzenie na sprzęcie
 
-**Niewiadoma:** nie wiadomo, czy ESPN wyłączył zakresy na stałe. Format miesięczny działa w obu przypadkach.
+Wszystko poniżej było mierzone w Chromium na komputerze, nie na Raspberry Pi z monitorem kiosku:
 
-## Znaleziska z audytu kodu
-
-Audyt z 2026-12-18 (przegląd kodu + audyt frontendu). Błędy poprawności, obsługi awarii i bezpieczeństwa oraz wyraźne wady frontendu zostały poprawione od razu. Poniżej to, co zostało odłożone: zmiany architektury, zmiany kierunku wizualnego i rzeczy, których nie dało się sprawdzić bez dostępu do źródła danych.
+- skalowanie rozmiarów z ekranem (czcionki systemowe Pi mogą mieć inne szerokości),
+- przenikanie zdjęć przy zmianie (płynność na Pi przy dużych plikach),
+- dopasowanie liczby wierszy do kafelka przy prawdziwych danych,
+- ekrany o proporcjach innych niż 16:9: rozmiar tekstu wyznacza węższy wymiar, więc na wyższym ekranie w kafelkach zostaje wolne miejsce w pionie.
 
 ### Komunikacja (GTFS)
 
-- **Kursy po północy są ukrywane.** `get_departures_for_stop()` w `gtfs_static.py` celowo pomija odjazdy z poprzedniej doby (`if is_overnight: continue`, komentarz „filtrowane do czasu właściwego rozwiązania"). Skutek: po północy tablica nie pokazuje kursów nocnych rozpoczętych przed 24:00. Wymaga decyzji, jak liczyć dobę rozkładową i jak łączyć te kursy z danymi na żywo.
-- **Rozkład jako jedna niezmienna migawka.** Dane leżą w kilku słownikach i w bazie SQLite, podmienianych osobno. Każdy słownik jest już budowany lokalnie i podmieniany na końcu, ale błąd w połowie parsowania może zostawić część danych z nowej paczki, a część ze starej. Docelowo: jeden obiekt migawki (słowniki + ścieżka bazy) podmieniany jednym przypisaniem.
+- **Uszkodzona paczka na dysku.** `_download_file()` zapisuje nową paczkę w miejsce `gtfs_cache.zip` przed jej sprawdzeniem. Uszkodzone pobranie nie psuje danych w pamięci (zostaje poprzednia paczka), ale po restarcie zimny start czyta już uszkodzony plik. Naprawa: pobierać do pliku tymczasowego i podmieniać dopiero po udanym wczytaniu.
+- **Zmiana czasu.** Bezwzględny czas odjazdu to północ doby rozkładowej plus czas z rozkładu, bez korekty na noc zmiany czasu (dwie noce w roku, kursy między 2:00 a 3:00).
+- **Równoległe odczyty podczas przeładowania paczki** są sprawdzone tylko testem jednowątkowym.
 
 ### Wspólny kod pobierania
 
-- **Sześć modułów powtarza ten sam wzorzec** (pamięć podręczna, odstęp po nieudanej próbie, oddawanie starych danych przy awarii, blokada przed równoległym pobraniem): `weather.py`, `sports.py`, `calendar_ical.py`, `waste_schedule.py`, `gtfs_rt.py`, `peka_vm.py`. Każdy ma własną wersję i własne stałe. Docelowo jeden pomocnik.
-- **Brak testów automatycznych.** Poprawki z audytu sprawdzane były jednorazowymi skryptami poza repo. Przed przebudową warto dodać `pytest` i testy dla parserów (GTFS, iCal, harmonogram odpadów, ESPN) na zapisanych próbkach odpowiedzi.
+Powstał `fetchcache.py` (ważność danych, przerwa po błędzie, stare dane przy awarii, jedno pobranie naraz) i używają go `gtfs_rt.py` oraz `peka_vm.py`. Pozostałe cztery moduły zostały przy własnym kodzie, bo wymuszone dopasowanie wymagałoby wyjątków w pomocniku:
 
-### Kalendarz
+- `weather.py` — między sprawdzeniem ważności a pobraniem czyta plik pamięci podręcznej i czeka na blokadzie,
+- `waste_schedule.py` — ważność liczona w dniach, sprawdzanie źródła co 7 dni,
+- `calendar_ical.py`, `sports.py` — scalanie po źródłach (awaria jednego źródła zostawia jego poprzednie dane) i ponowienie udawane przesunięciem znacznika czasu.
 
-- **Brak wydarzeń cyklicznych.** Parser iCal ignoruje `RRULE` i `EXDATE`, więc powtarzające się wydarzenie pojawia się tylko w dniu pierwszego wystąpienia. Własna implementacja to dużo pracy — lepiej biblioteka `icalendar` + `recurring-ical-events`.
-- **Usuwanie duplikatów** opiera się na parze (tytuł, data rozpoczęcia). Dwa różne wydarzenia o tym samym tytule tego samego dnia zlewają się w jedno.
+Ujednolicenie tych czterech wymaga najpierw rozdzielenia w każdym z nich „kiedy pobrano" od „kiedy ponowić".
 
-### Harmonogram odpadów
-
-- **Przełom roku.** `_parse()` w `waste_schedule.py` przypisuje wszystkim datom bieżący rok (`date.today().year`). Jeśli strona w grudniu opublikuje harmonogram na kolejny rok, daty trafią pod zły rok. Nie dało się sprawdzić, jak strona oznacza rok — do weryfikacji w styczniu na żywej stronie.
-- **`_date_label()`** ma wpisany na stałe wyjątek „maja" (pozostałe miesiące jako liczba).
-- **Etykiety „Dziś" / „Jutro"** są liczone przy pobraniu i mogą być nieaktualne do godziny po północy.
-
-### Pogoda
-
-- Gdy Open-Meteo nie poda `is_day`, kod przyjmuje dzień w godzinach 6–21 niezależnie od pory roku.
-- Godziny prognozy zakładają, że strefa czasowa serwera to strefa lokalizacji z konfiguracji.
+- **Wiek danych po restarcie.** Pliki pamięci podręcznej kalendarza i sportu mają jeden znacznik czasu na cały plik. Po restarcie źródło, które wcześniej padło i było podtrzymywane starymi danymi, dostaje czas z pliku, więc znacznik nieaktualnych danych może się nie zapalić. Naprawa: znacznik czasu per źródło w pliku.
 
 ### Sport
 
-- `_fetch_soccer()` zwraca `None` zarówno przy błędzie sieci, jak i gdy drużyny nie ma w tabeli — nie da się ich odróżnić w logu ani na tablicy.
-- `Sports.load_config()` kasuje pamięć podręczną przy każdym zapisie ustawień, także gdy ustawienia sportu się nie zmieniły.
-- Podpowiedzi lig i drużyn na stronie konfiguracji (`/api/sports/soccer-leagues` i pokrewne) pytają ESPN przy każdym wywołaniu, bez pamięci podręcznej.
+- **NFL i MLB: brak drużyny w tabeli wygląda jak awaria.** Dla piłki nożnej literówka w nazwie drużyny daje teraz napis „nie znaleziono w tabeli"; dla NFL i MLB nadal zostaje stary wiersz. Wymaga nowego kształtu wpisu i obsługi w `renderSports`.
+- **Ligi podzielone na grupy.** Tabela i podpowiedzi drużyn czytają tylko pierwszą grupę (`children[0]`), więc w ligach z konferencjami (np. MLS) widać tylko część drużyn.
+- **Dopasowanie nazwy drużyny** to wyszukiwanie fragmentu tekstu — krótka nazwa („United") może trafić w zły klub.
+- `_fetch_scores()` zakłada, że ESPN zwraca mecze posortowane po dacie.
 
-### Serwer i konfiguracja
+### Strona konfiguracji
 
-- **Zmiana stanu przez GET bez logowania:** `/light`, `/dark`, `/set-theme` oraz `POST /api/active-board`. To celowe (keypad kiosku), ale każdy w sieci lokalnej może przełączać motyw i tablicę. Do rozważenia: ograniczenie do adresu kiosku.
-- **Aktywna tablica** jest zapisywana w `boards.json` przy każdej zmianie — niepotrzebne zapisy na kartę SD i mieszanie stanu z konfiguracją. Docelowo osobny mały plik stanu albo tylko pamięć.
-- **Domyślne godziny motywu** są wpisane osobno w `main.py` i w `templates/config.html`.
+- Kafelków w edytorze układu nie da się przesuwać ani skalować klawiaturą (tylko mysz i dotyk).
+- Górne zakładki sekcji (Tablice, Sport, Zdjęcia…) są przyciskami, ale bez ról zakładek dla czytników ekranu.
 
-### Frontend — tablica
+### Testy
 
-- **Typografia nie skaluje się z ekranem.** Rozmiary są w stałych `rem`, a siatka ma 16 wierszy o wysokości zależnej od okna. Na innym ekranie niż 1080p tekst nie mieści się w kafelkach albo zostawia pustkę. Docelowo rozmiary liczone od wysokości wiersza (`clamp()` / jednostki kontenera).
-- **Treść, która się nie mieści, jest niedostępna.** Kiosk nie ma myszy, więc ucięta lista odjazdów, wydarzeń czy wywozów po prostu znika. Potrzebna zasada: liczba wierszy dobierana do wysokości kafelka.
-- **Brak sygnału, że dane są nieaktualne.** Po awarii źródła tablica pokazuje ostatnie dobre dane bez żadnego znaku. Warto dodać dyskretną informację o wieku danych.
-- **Zdjęcia** podmieniają się bez wczytania w tle — widać moment ładowania.
-- **Font Awesome z CDN** blokuje rysowanie strony i nie działa bez internetu. Docelowo pliki lokalne albo kilka ikon SVG.
-- **CSS:** martwe i zdublowane reguły, motyw jasny zrobiony blokami nadpisań `:root` / `[data-theme="light"]` zamiast przez zmienne. Do uporządkowania razem ze zmianą typografii.
+- Testy obejmują moduły Pythona i punkty końcowe API. Frontend (tablica i strona konfiguracji) był sprawdzany skryptami Playwright poza repozytorium — nie ma ich w repo i nie uruchamiają się automatycznie.
+- Brak testu samego wyświetlenia `/config-page`.
 
-### Frontend — strona konfiguracji
+## Zrobione 2026-12-18
 
-- Kolory wpisane na stałe i tylko ciemny motyw.
-- Zakładki tablic (`.board-tab`) to elementy `div` — nie da się do nich dojść klawiaturą.
-- Zagnieżdżone ramki w ramkach i powtarzane paski w tle edytora układu (uwagi z audytu wizualnego, bez wpływu na działanie).
+Dla porządku — szczegóły są w historii gałęzi.
 
-### Projekt
-
-- Brak opisu produktu i systemu wizualnego (`PRODUCT.md`, `DESIGN.md`). Bez nich przebudowa wyglądu nie ma punktu odniesienia — warto spisać przed zmianą kierunku wizualnego.
+- ESPN: terminarz piłkarski pobierany miesiącami zamiast zakresem dat (ESPN odrzuca każdy zakres); pamięć podręczna per liga, krótka tylko w oknie meczu.
+- Kursy po północy: odjazdy liczone po dobach rozkładowych (wczorajsza, dzisiejsza, jutrzejsza), godziny 24:xx pokazywane jako 00:xx.
+- Rozkład jako jedna migawka podmieniana jednym przypisaniem.
+- Kalendarz: wydarzenia cykliczne, wyjątki i przeniesione wystąpienia (`icalendar`, `recurring-ical-events`); dokładniejsze usuwanie duplikatów.
+- Odpady: rok brany z nagłówka kwartału na stronie (I kwartał 2027 trafiał pod 2026), etykiety dat bez wyjątku dla maja.
+- Pogoda: dzień i noc z danych API, godziny w strefie lokalizacji.
+- Zdjęcia: usunięte Synology Photos, lokalny folder z podfolderami, zmiana zdjęcia z wczytaniem w tle.
+- Serwer: bieżąca tablica tylko w pamięci, tablica domyślna ustawiana w edytorze, domyślne godziny motywu w jednym miejscu.
+- Tablica: rozmiary skalowane z ekranem, tylko całe wiersze w kafelkach z licznikiem „+N", znacznik nieaktualnych danych, ikony z plików lokalnych, uporządkowany arkusz stylów.
+- Strona konfiguracji: kolory z tokenów, schemat jasny według ustawień urządzenia, obsługa klawiaturą.
+- Przełączanie motywu i tablicy można ograniczyć do adresów kiosku (`kiosk_ips`); z innych adresów wymaga hasła.
+- Spisane `PRODUCT.md` (z odpowiedzi właściciela) i `DESIGN.md` (z obecnego kodu).
+- Testy automatyczne (`pytest`).

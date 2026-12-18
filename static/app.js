@@ -16,8 +16,38 @@ function esc(str) {
 function addHeader(tile, icon, title) {
   const h = document.createElement("div");
   h.className = "tile-header";
-  h.innerHTML = `<i class="fa-solid ${icon}"></i> ${esc(title)}`;
+  h.innerHTML = `<i class="fa-solid ${icon}"></i> <span class="hdr-title">${esc(title)}</span>`;
   tile.appendChild(h);
+}
+
+// Prawa strona nagłówka kafelka (.hdr-end): znacznik nieaktualnych danych i licznik "+N".
+// Elementy powstają tylko wtedy, gdy są potrzebne — pusty kontener nie dokłada odstępu (gap).
+function tileHeader(tile) {
+  return tile.querySelector(":scope > .tile-header, :scope > .bollard-header");
+}
+
+function setHdrItem(tile, cls, html, title) {
+  const head = tileHeader(tile);
+  if (!head) return;
+  let end = head.querySelector(":scope > .hdr-end");
+  let it = end && end.querySelector(":scope > ." + cls);
+  if (html == null) {
+    if (it) it.remove();
+    if (end && !end.firstElementChild) end.remove();
+    return;
+  }
+  if (!end) {
+    end = document.createElement("span");
+    end.className = "hdr-end";
+    head.appendChild(end);
+  }
+  if (!it) {
+    it = document.createElement("span");
+    it.className = cls;
+    if (cls === "data-stale") end.prepend(it); else end.appendChild(it);
+  }
+  if (it.innerHTML !== html) it.innerHTML = html;
+  if (title) it.title = title;
 }
 
 function addBody(tile, cls) {
@@ -25,6 +55,130 @@ function addBody(tile, cls) {
   b.className = "tile-content" + (cls ? " " + cls : "");
   tile.appendChild(b);
   return b;
+}
+
+// ── Dopasowanie list do wysokości kafelka ──────────────────────────────────────
+// Listy renderują się w całości, po czym pomiar (po układzie, przed malowaniem — z rAF
+// albo z ResizeObservera) ukrywa końcowe pozycje, które nie mieszczą się w treści kafelka:
+// na kiosku nie ma przewijania, a na wpół widoczny wiersz wygląda jak błąd. Znaczniki w HTML:
+//   data-fu="k"  element należy do pozycji k (pozycja może mieć kilka elementów, np. wiersz
+//                drużyny + wiersze meczów — nigdy ich nie rozdzielamy),
+//   data-fg="g"  pozycja należy do grupy g,
+//   data-fh="g"  element-nagłówek grupy g (znika razem z jej ostatnią pozycją).
+// Liczba ukrytych pozycji trafia do nagłówka kafelka jako "+N". Na telefonie (strona
+// przewija się normalnie) nic nie jest ukrywane.
+const MOBILE_MQ = window.matchMedia("(max-width: 768px)");
+const fitQueue = new Set();
+let fitRaf = 0;
+const fitRO = new ResizeObserver(entries => entries.forEach(e => fitBody(e.target)));
+
+// opts.rows: tryb odjazdów — wiersze rozciągają się na całą wysokość, więc liczy się
+// minimalna czytelna wysokość wiersza (min-height z CSS), nie pozycja dolnej krawędzi.
+function fitObserve(body, opts) {
+  body._fit = opts || {};
+  fitRO.observe(body);
+}
+
+function scheduleFit(body) {
+  fitQueue.add(body);
+  if (fitRaf) return;
+  fitRaf = requestAnimationFrame(() => {
+    fitRaf = 0;
+    const q = [...fitQueue];
+    fitQueue.clear();
+    q.forEach(fitBody);
+  });
+}
+
+function fitBody(body) {
+  if (!body._fit || !body.isConnected) return;
+  const tile = body.closest(".tile");
+  body.querySelectorAll(".fit-hide, .fit-last").forEach(e => e.classList.remove("fit-hide", "fit-last"));
+
+  const byId = new Map();
+  for (const e of body.querySelectorAll("[data-fu]")) {
+    let u = byId.get(e.dataset.fu);
+    if (!u) byId.set(e.dataset.fu, u = { els: [], group: e.dataset.fg });
+    u.els.push(e);
+  }
+  const units = [...byId.values()];
+  let keep = units.length;
+
+  if (units.length && !MOBILE_MQ.matches && body.clientHeight > 0) {
+    if (body._fit.rows) {
+      const wrap = body.querySelector(".dep-body");
+      const min  = parseFloat(getComputedStyle(units[0].els[0]).minHeight) || 0;
+      if (wrap && min > 0) keep = Math.min(keep, Math.floor((wrap.getBoundingClientRect().height + 0.5) / min));
+    } else {
+      // Granica = dolna krawędź treści kafelka (dolny padding może zostać zajęty — tak jak dotąd)
+      const limit = body.getBoundingClientRect().bottom + 0.5;
+      keep = 0;
+      while (keep < units.length &&
+             Math.max(...units[keep].els.map(e => e.getBoundingClientRect().bottom)) <= limit) keep++;
+    }
+  }
+
+  const shownGroups = new Set();
+  units.forEach((u, i) => {
+    if (i < keep) { shownGroups.add(u.group); return; }
+    u.els.forEach(e => e.classList.add("fit-hide"));
+  });
+  body.querySelectorAll("[data-fh]").forEach(h => {
+    if (!shownGroups.has(h.dataset.fh)) h.classList.add("fit-hide");
+  });
+  if (keep > 0) units[keep - 1].els.at(-1).classList.add("fit-last");
+  const dropped = units.length - keep;
+  if (tile) setHdrItem(tile, "fit-count", dropped > 0 ? "+" + dropped : null, `Jeszcze ${dropped} poz. poza kafelkiem`);
+}
+
+function fitAll() {
+  document.querySelectorAll(".board-root .tile-content").forEach(fitBody);
+}
+MOBILE_MQ.addEventListener("change", fitAll);
+if (document.fonts) document.fonts.addEventListener("loadingdone", fitAll);
+
+// ── Nieaktualne dane ───────────────────────────────────────────────────────────
+// Znacznik "dane z 12:26" w nagłówku kafelka, gdy (a) serwer w /api/status uznał dane
+// typu za stare (data_age[typ].stale) albo (b) własne odpytywanie przez tablicę zawodzi
+// (endpoint widgetu lub sam /api/status) od ≥ STALE_NET_MS — wtedy czas = ostatni udany render.
+const STALE_NET_MS = 3 * 60 * 1000;
+const DATA_TYPES   = ["weather", "calendar", "sports", "waste", "transit"];
+let dataAge        = {};   // z /api/status: { typ: {ts, stale} }
+let statusFailSince = 0;   // od kiedy /api/status jest nieosiągalny (0 = osiągalny)
+
+function noteOk(body)   { body._okAt = Date.now(); body._failSince = 0; refreshStale(); }
+function noteFail(body) { if (!body._failSince) body._failSince = Date.now(); refreshStale(); }
+
+function fmtDataTime(ms) {
+  const d = new Date(ms), n = new Date();
+  const p = x => String(x).padStart(2, "0");
+  const hm = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  return d.toDateString() === n.toDateString() ? hm : `${d.getDate()}.${p(d.getMonth() + 1)} ${hm}`;
+}
+
+function refreshStale() {
+  const now = Date.now();
+  document.querySelectorAll(".board-root > .tile").forEach(tile => {
+    const type = tile.dataset.type;
+    if (!DATA_TYPES.includes(type)) return;
+    const body = tile.querySelector(":scope > .tile-content");
+    const age  = dataAge[type];
+    let stale = false, since = Infinity;
+    if (age && age.stale) {
+      stale = true;
+      if (age.ts) since = Math.min(since, age.ts * 1000);
+    }
+    const netDown = (body && body._failSince && now - body._failSince >= STALE_NET_MS) ||
+                    (statusFailSince && now - statusFailSince >= STALE_NET_MS);
+    if (netDown && body && body._okAt) {
+      stale = true;
+      since = Math.min(since, body._okAt);
+    }
+    const text = since === Infinity ? "dane nieaktualne" : "dane z " + fmtDataTime(since);
+    setHdrItem(tile, "data-stale",
+      stale ? `<i class="fa-solid fa-clock"></i> ${esc(text)}` : null,
+      "Dane mogą być nieaktualne");
+  });
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -51,9 +205,12 @@ function tickClock(el) {
 async function fetchWeather(el) {
   try {
     const r = await fetch("/api/weather");
-    if (!r.ok) return;
+    if (!r.ok) throw new Error("HTTP " + r.status);
     renderWeather(el, await r.json());
-  } catch(e) {}
+    el.dataset.loaded = "1";
+  } catch(e) {
+    fetchFailed(el, fetchWeather, false);  // bez placeholdera — nie niszczymy szkieletu kafelka
+  }
 }
 
 function renderWeather(el, data) {
@@ -72,8 +229,8 @@ function renderWeather(el, data) {
     ${c.precip > 0 ? `&nbsp;·&nbsp; Opady ${c.precip} mm` : ""}`;
 
   const fcEl = el.querySelector(".weather-forecast");
-  if (fcEl) fcEl.innerHTML = (data.forecast || []).map(d => `
-    <div class="forecast-day">
+  if (fcEl) fcEl.innerHTML = (data.forecast || []).map((d, i) => `
+    <div class="forecast-day" data-fu="d${i}" data-fg="d">
       <span class="forecast-day-name">${esc(d.day)}</span>
       <span class="forecast-desc">${esc(d.description)}</span>
       <img src="/static/weather-icons/${esc(d.icon)}.svg" class="forecast-icon-svg" alt="${esc(d.description)}">
@@ -81,20 +238,23 @@ function renderWeather(el, data) {
     </div>`).join("");
 
   const hrEl = el.querySelector(".weather-hourly");
-  if (hrEl) hrEl.innerHTML = (data.hourly || []).map(h => `
-    <div class="forecast-day">
+  if (hrEl) hrEl.innerHTML = (data.hourly || []).map((h, i) => `
+    <div class="forecast-day" data-fu="h${i}" data-fg="h">
       <span class="forecast-day-name hourly-label">${esc(h.label)}</span>
       <span class="forecast-desc">${esc(h.description)}</span>
       <img src="/static/weather-icons/${esc(h.icon)}.svg" class="forecast-icon-svg" alt="${esc(h.description)}">
       <span class="forecast-temps"><span class="t-max">${h.temp}°</span></span>
     </div>`).join("");
+  scheduleFit(el);
+  noteOk(el);
 }
 
 // ── Kalendarz ──────────────────────────────────────────────────────────────────
 // Błąd pobrania: zostaw poprawnie wyrenderowane dane, a ponowną próbę zrób po 60 s
 // (najwyżej jedna oczekująca próba na element).
-function fetchFailed(el, retryFn) {
-  if (el.dataset.loaded !== "1") {
+function fetchFailed(el, retryFn, placeholder = true) {
+  noteFail(el);
+  if (placeholder && el.dataset.loaded !== "1") {
     el.innerHTML = "<div class='cal-placeholder'>Błąd ładowania</div>";
   }
   if (el._retryTimer) return;
@@ -112,6 +272,7 @@ async function fetchCalendar(el) {
     if (!Array.isArray(data)) throw new Error("zła odpowiedź");
     renderCalendar(el, data);
     el.dataset.loaded = "1";
+    noteOk(el);
   } catch(e) {
     fetchFailed(el, fetchCalendar);
   }
@@ -120,9 +281,10 @@ async function fetchCalendar(el) {
 function renderCalendar(el, events) {
   if (!events || !events.length) {
     el.innerHTML = "<div class='cal-placeholder'>Brak nadchodzących wydarzeń</div>";
+    scheduleFit(el);
     return;
   }
-  el.innerHTML = events.map(ev => {
+  el.innerHTML = events.map((ev, i) => {
     const isToday    = ev.days_until === 0;
     const isTomorrow = ev.days_until === 1;
     const isSoon     = ev.days_until >= 2 && ev.days_until <= 3;
@@ -132,11 +294,12 @@ function renderCalendar(el, events) {
                      : isSoon     ? "soon" : "";
     const time = ev.all_day ? "" : `<span class="cal-time">${esc(ev.start_time)}</span>`;
     return `
-      <div class="cal-event ${isToday ? 'cal-today' : ''}">
+      <div class="cal-event ${isToday ? 'cal-today' : ''}" data-fu="${i}">
         <div class="cal-date-label ${labelClass}">${esc(ev.date_label)}</div>
         <div class="cal-event-main">${time}<span class="cal-summary">${esc(ev.summary)}</span></div>
       </div>`;
   }).join("");
+  scheduleFit(el);
 }
 
 // ── Wywóz odpadów ──────────────────────────────────────────────────────────────
@@ -148,6 +311,7 @@ async function fetchWaste(el) {
     if (!Array.isArray(data)) throw new Error("zła odpowiedź");
     renderWaste(el, data);
     el.dataset.loaded = "1";
+    noteOk(el);
   } catch(e) {
     fetchFailed(el, fetchWaste);
   }
@@ -156,10 +320,11 @@ async function fetchWaste(el) {
 function renderWaste(el, data) {
   if (!data || !data.length) {
     el.innerHTML = "<div class='waste-ok'>✓ Brak wywozu w najbliższych dniach</div>";
+    scheduleFit(el);
     return;
   }
-  el.innerHTML = data.map(day => `
-    <div class="waste-day">
+  el.innerHTML = data.map((day, i) => `
+    <div class="waste-day" data-fu="${i}">
       <span class="waste-day-label ${day.days_until === 0 ? 'today' : day.days_until === 1 ? 'tomorrow' : ''}">${esc(day.date_label)}</span>
       <span class="waste-icons">
         ${day.items.map(item =>
@@ -168,67 +333,120 @@ function renderWaste(el, data) {
           </span>`).join("")}
       </span>
     </div>`).join("");
+  scheduleFit(el);
 }
 
 // ── Zdjęcia ────────────────────────────────────────────────────────────────────
+// Następne zdjęcie ładuje się poza ekranem i pokazuje dopiero po pełnym pobraniu i
+// zdekodowaniu (decode()), potem płynnie przenika nad poprzednim (cross-fade). Błąd ładowania
+// zostawia bieżące zdjęcie — kolejna próba dopiero w następnym cyklu (jeśli nie ma jeszcze
+// żadnego zdjęcia: jedna ponowna próba po 60 s).
+const PHOTO_LOAD_TIMEOUT_MS = 30000;
+
+function preloadImage(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.className = "photo-img";
+    img.alt = "Zdjęcie";
+    img.decoding = "async";
+    const timer = setTimeout(() => { img.removeAttribute("src"); reject(new Error("timeout")); }, PHOTO_LOAD_TIMEOUT_MS);
+    const ok   = () => { clearTimeout(timer); resolve(img); };
+    const fail = (e) => { clearTimeout(timer); reject(e || new Error("błąd obrazu")); };
+    img.src = url;
+    if (img.decode) img.decode().then(ok, fail);
+    else { img.onload = ok; img.onerror = fail; }
+  });
+}
+
+function swapPhoto(el, img) {
+  const imgs = [...el.querySelectorAll("img.photo-img")];
+  imgs.slice(0, -1).forEach(n => n.remove());   // najwyżej dwa <img> naraz (stary + nowy)
+  const prev = [...el.children];                // poprzednie zdjęcie i/lub placeholder
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    el.replaceChildren(img);
+    return;
+  }
+  img.classList.add("photo-enter");
+  el.appendChild(img);
+  void img.offsetWidth;                         // stan początkowy (opacity 0) musi trafić do przejścia
+  img.classList.remove("photo-enter");
+  const finish = () => prev.forEach(n => n.remove());
+  img.addEventListener("transitionend", finish, { once: true });
+  setTimeout(finish, 1000);                     // zapas, gdy przejście nie wystartuje (karta w tle)
+}
+
 async function fetchPhoto(el) {
+  const seq = el._photoSeq = (el._photoSeq || 0) + 1;
   try {
     const r = await fetch("/api/photo/random");
-    if (!r.ok) return;
+    if (!r.ok) throw new Error("HTTP " + r.status);
     const data = await r.json();
-    if (data.proxy_url) {
-      const img = document.createElement("img");
-      img.className = "photo-img";
-      img.alt = "Zdjęcie";
-      img.src = data.proxy_url;
-      el.replaceChildren(img);
+    if (!data.proxy_url) return;
+    const img = await preloadImage(data.proxy_url);
+    if (!el.isConnected || seq !== el._photoSeq) return;  // wyprzedzone nowszym wywołaniem
+    swapPhoto(el, img);
+  } catch(e) {
+    if (!el.querySelector("img.photo-img") && !el._photoRetry) {
+      el._photoRetry = setTimeout(() => {
+        el._photoRetry = null;
+        if (el.isConnected) fetchPhoto(el);
+      }, 60000);
     }
-  } catch(e) {}
+  }
 }
 
 // ── Sport ──────────────────────────────────────────────────────────────────────
 async function fetchSports(el) {
   try {
     const [r1, r2] = await Promise.all([fetch("/api/sports"), fetch("/api/sports/scores")]);
-    if (!r1.ok) return;
+    if (!r1.ok) throw new Error("HTTP " + r1.status);
     renderSports(el, await r1.json(), r2.ok ? await r2.json() : {});
-  } catch(e) {}
+    el.dataset.loaded = "1";
+    noteOk(el);
+  } catch(e) {
+    fetchFailed(el, fetchSports);
+  }
 }
 
+// Pozycja (data-fu) = wiersz drużyny razem z jej wierszami meczów; grupa (data-fg/fh) = liga.
 function renderSports(el, data, scores) {
   if (data.disabled) {
     el.innerHTML = "<div class='cal-placeholder'>Widget sportu wyłączony w ustawieniach</div>";
+    scheduleFit(el);
     return;
   }
-  let html = "";
+  let html = "", u = 0, g = 0;
+  const league = (label) => { g++; html += `<div class="sport-league" data-fh="${g}">${label}</div>`; };
+  const attrs  = () => `data-fu="${u}" data-fg="${g}"`;
   if (data.soccer && data.soccer.length > 0) {
     for (const s of data.soccer) {
-      html += `<div class="sport-league">${esc(s.league)}</div>`;
-      html += `<div class="sport-row-simple">
+      league(esc(s.league));
+      u++;
+      const rekord = s.not_found
+        ? "nie znaleziono w tabeli"
+        : `${s.rank}. · ${s.wins}-${s.draws}-${s.losses} · ${s.points} pkt`;
+      html += `<div class="sport-row-simple" ${attrs()}>
           <span class="sport-team sport-highlight">${esc(s.team)}</span>
-          <span class="sport-record">${s.rank}. · ${s.wins}-${s.draws}-${s.losses} · ${s.points} pkt</span>
+          <span class="sport-record">${esc(rekord)}</span>
         </div>`;
-      if (s.league_key && scores[s.league_key]) html += renderGameRow(scores[s.league_key]);
+      if (s.league_key && scores[s.league_key]) html += renderGameRow(scores[s.league_key], attrs());
     }
   }
-  if (data.nfl && data.nfl.length > 0) {
-    html += `<div class="sport-league">NFL${data.nfl_division ? " – " + esc(data.nfl_division) : ""}</div>`;
-    for (const t of data.nfl) {
-      html += `<div class="sport-row-simple"><span class="sport-team sport-highlight">${esc(t.team)}</span><span class="sport-record">${t.wins}-${t.losses}</span></div>`;
+  for (const [key, label, teams, division] of [["nfl", "NFL", data.nfl, data.nfl_division],
+                                               ["mlb", "MLB", data.mlb, data.mlb_division]]) {
+    if (!teams || !teams.length) continue;
+    league(`${label}${division ? " – " + esc(division) : ""}`);
+    for (const t of teams) {
+      u++;
+      html += `<div class="sport-row-simple" ${attrs()}><span class="sport-team sport-highlight">${esc(t.team)}</span><span class="sport-record">${t.wins}-${t.losses}</span></div>`;
     }
-    if (scores.nfl) html += renderGameRow(scores.nfl);
-  }
-  if (data.mlb && data.mlb.length > 0) {
-    html += `<div class="sport-league">MLB${data.mlb_division ? " – " + esc(data.mlb_division) : ""}</div>`;
-    for (const t of data.mlb) {
-      html += `<div class="sport-row-simple"><span class="sport-team sport-highlight">${esc(t.team)}</span><span class="sport-record">${t.wins}-${t.losses}</span></div>`;
-    }
-    if (scores.mlb) html += renderGameRow(scores.mlb);
+    if (scores[key]) html += renderGameRow(scores[key], attrs());  // mecze należą do ostatniej drużyny
   }
   el.innerHTML = html || "<div class='cal-placeholder'>Brak danych</div>";
+  scheduleFit(el);
 }
 
-function renderGameRow(sc) {
+function renderGameRow(sc, at = "") {
   let html = "";
   const fmt = (g) => {
     if (!g) return "";
@@ -246,13 +464,13 @@ function renderGameRow(sc) {
     if (g.status === "post") {
       const icon = g.won === true ? "✓" : g.won === false ? "✗" : "=";
       const cls  = g.won === true ? "sport-win" : g.won === false ? "sport-loss" : "sport-draw";
-      return `<div class="sport-game-row ${cls}">${icon} ${vs} <span class="sport-score-val">${esc(g.our_score)}–${esc(g.opp_score)}</span>${scorersInline}</div>`;
+      return `<div class="sport-game-row ${cls}" ${at}>${icon} ${vs} <span class="sport-score-val">${esc(g.our_score)}–${esc(g.opp_score)}</span>${scorersInline}</div>`;
     } else if (g.status === "in") {
       const clock = g.game_clock ? ` <span class="sport-live-clock">${esc(g.game_clock)}</span>` : "";
-      return `<div class="sport-game-row sport-live"><span class="sport-live-dot">●</span> LIVE${clock} ${vs} <span class="sport-score-val">${esc(g.our_score)}–${esc(g.opp_score)}</span>${scorersInline}</div>`;
+      return `<div class="sport-game-row sport-live" ${at}><span class="sport-live-dot">●</span> LIVE${clock} ${vs} <span class="sport-score-val">${esc(g.our_score)}–${esc(g.opp_score)}</span>${scorersInline}</div>`;
     } else {
       const time = d.toLocaleString("pl-PL", {weekday:"short", day:"numeric", month:"numeric", hour:"2-digit", minute:"2-digit"});
-      return `<div class="sport-game-row sport-next">→ ${vs} ${time}</div>`;
+      return `<div class="sport-game-row sport-next" ${at}>→ ${vs} ${time}</div>`;
     }
   };
   if (sc.last)  html += fmt(sc.last);
@@ -265,14 +483,21 @@ async function fetchStop(body, head, cfg) {
   try {
     const rows = Math.max(1, Math.min(5, cfg.rows || 3));
     const r = await fetch(`/api/departures/${encodeURIComponent(cfg.symbol)}?rows=${rows}`);
-    if (!r.ok) { body.innerHTML = `<div class="dep-empty">⚠ Błąd ładowania</div>`; return; }
-    renderStop(body, head, await r.json());
+    if (!r.ok) {
+      body.innerHTML = `<div class="dep-empty">⚠ Błąd ładowania</div>`;
+      noteFail(body);
+      return;
+    }
+    renderStop(body, head, await r.json(), rows);
+    noteOk(body);
   } catch(e) {
     body.innerHTML = `<div class="dep-empty">⚠ Błąd połączenia</div>`;
+    noteFail(body);
   }
 }
 
-function renderStop(body, head, group) {
+// maxRows = liczba wierszy z konfiguracji widgetu (górny limit); mniej, jeśli kafelek jest za niski
+function renderStop(body, head, group, maxRows) {
   const deps = group.departures || [];
   const hasAnyRt = deps.some(d => d.realtime);
   const badge = head.querySelector(".bollard-rt-badge");
@@ -281,7 +506,7 @@ function renderStop(body, head, group) {
       const b = document.createElement("span");
       b.className = "bollard-rt-badge";
       b.textContent = "brak RT";
-      head.appendChild(b);
+      head.insertBefore(b, head.querySelector(":scope > .hdr-end"));  // prawa strona nagłówka zostaje na końcu
     }
   } else if (badge) {
     badge.remove();
@@ -290,10 +515,12 @@ function renderStop(body, head, group) {
   body.innerHTML = "";
   if (group.error) {
     body.innerHTML = `<div class="dep-empty">⚠ ${esc(group.error)}</div>`;
+    scheduleFit(body);
     return;
   }
   if (!deps.length) {
     body.innerHTML = `<div class="dep-empty">Brak odjazdów w najbliższym czasie.</div>`;
+    scheduleFit(body);
     return;
   }
 
@@ -303,8 +530,8 @@ function renderStop(body, head, group) {
     <div class="dep-grid">
       <span>Linia</span>
       <span>Rozk.</span>
-      <span style="text-align:left;padding-left:8px">Kierunek</span>
-      <span style="text-align:left;padding-left:6px">Gdzie jest</span>
+      <span class="dep-h-dir">Kierunek</span>
+      <span class="dep-h-cur">Gdzie jest</span>
       <span>Za</span>
       <span>Rzecz.</span>
       <span>Opóźn.</span>
@@ -314,11 +541,16 @@ function renderStop(body, head, group) {
 
   const rowsWrap = document.createElement("div");
   rowsWrap.className = "dep-body";
+  let n = 0;
   for (const dep of deps) {
+    if (n >= (maxRows || deps.length)) break;
     const row = buildDepRow(dep);
-    if (row) rowsWrap.appendChild(row);
+    if (!row) continue;
+    row.dataset.fu = n++;
+    rowsWrap.appendChild(row);
   }
   body.appendChild(rowsWrap);
+  scheduleFit(body);
 }
 
 function buildDepRow(dep) {
@@ -427,11 +659,12 @@ const MODULES = {
             <div class="w-details weather-details"></div>
           </div>
           <div class="weather-right">
-            <div class="weather-hourly"></div>
-            <div class="weather-hourly-sep"></div>
-            <div class="weather-forecast"></div>
+            <div class="weather-hourly" data-fh="h"></div>
+            <div class="weather-hourly-sep" data-fh="d"></div>
+            <div class="weather-forecast" data-fh="d"></div>
           </div>
         </div>`;
+      fitObserve(body);
       fetchWeather(body);
       return { timers: [setInterval(() => fetchWeather(body), 30 * 60 * 1000)] };
     }
@@ -441,6 +674,7 @@ const MODULES = {
       addHeader(tile, "fa-calendar-days", "Kalendarz");
       const body = addBody(tile, "calendar-body");
       body.innerHTML = `<div class="cal-placeholder">Ładowanie…</div>`;
+      fitObserve(body);
       fetchCalendar(body);
       return { timers: [setInterval(() => fetchCalendar(body), 3600000)] };
     }
@@ -450,6 +684,7 @@ const MODULES = {
       addHeader(tile, "fa-trash", "Wywóz odpadów");
       const body = addBody(tile, "waste-body");
       body.innerHTML = `<div class="cal-placeholder">Ładowanie…</div>`;
+      fitObserve(body);
       fetchWaste(body);
       return { timers: [setInterval(() => fetchWaste(body), 3600000)] };
     }
@@ -468,6 +703,7 @@ const MODULES = {
       addHeader(tile, "fa-trophy", "Sport");
       const body = addBody(tile, "sports-body");
       body.innerHTML = `<div class="cal-placeholder">Ładowanie…</div>`;
+      fitObserve(body);
       fetchSports(body);
       return { timers: [setInterval(() => fetchSports(body), 60000)] };
     }
@@ -485,6 +721,7 @@ const MODULES = {
         body.innerHTML = `<div class="dep-empty">Brak wybranego słupka.</div>`;
         return { timers: [] };
       }
+      fitObserve(body, { rows: true });
       const load = () => fetchStop(body, head, cfg);
       load();
       return { timers: [setInterval(load, 60000)] };
@@ -504,6 +741,8 @@ let rendered     = false;
 function teardown() {
   activeMounts.forEach(m => (m.timers || []).forEach(clearInterval));
   activeMounts = [];
+  fitRO.disconnect();
+  fitQueue.clear();
 }
 
 async function loadBoards() {
@@ -544,6 +783,7 @@ function renderActiveBoard() {
     if (!mod) continue;
     const tile = document.createElement("div");
     tile.className = "tile tile-" + w.type;
+    tile.dataset.type = w.type;
     tile.style.setProperty("--x", (w.x || 0) + 1);
     tile.style.setProperty("--y", (w.y || 0) + 1);
     tile.style.setProperty("--w", w.w || 3);
@@ -556,6 +796,7 @@ function renderActiveBoard() {
     }
   }
   updateBoardIndicator();
+  refreshStale();
   rendered = true;
 }
 
@@ -618,13 +859,18 @@ function initBoardStream() {
 async function fetchStatus() {
   try {
     const r = await fetch("/api/status");
-    if (!r.ok) return;
+    if (!r.ok) throw new Error("HTTP " + r.status);
     const status = await r.json();
+    statusFailSince = 0;
+    dataAge = (status && status.data_age) || {};
     const g = document.getElementById("sb-gtfs");
     const rt = document.getElementById("sb-rt");
     if (g)  g.textContent  = `GTFS: ${status.gtfs_valid_from || "—"} – ${status.gtfs_valid_until}`;
     if (rt) rt.textContent = status.rt_error ? `RT: ⚠ ${status.rt_error}` : `RT: ${status.rt_last_update}`;
-  } catch(e) {}
+  } catch(e) {
+    if (!statusFailSince) statusFailSince = Date.now();
+  }
+  refreshStale();
 }
 
 // ── Start ───────────────────────────────────────────────────────────────────────

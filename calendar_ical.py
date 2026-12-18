@@ -1,7 +1,8 @@
 """
 calendar_ical.py – pobieranie i parsowanie kalendarza iCal
 
-Obsługuje URL iCal z Google Calendar, Apple Calendar, Synology Calendar itp.
+Obsługuje URL iCal z Google Calendar, iCloud itp. Wydarzenia cykliczne rozwija
+biblioteka recurring-ical-events (RRULE, EXDATE, RDATE, RECURRENCE-ID).
 Konfiguracja w board_config.json:
 {
   "calendar": {
@@ -15,13 +16,14 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import re
 import time
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
 from zoneinfo import ZoneInfo
 
+import icalendar
+import recurring_ical_events
 import requests
 
 from fsutil import write_text_atomic
@@ -34,6 +36,15 @@ CACHE_TTL         = 3600  # 1 godzina
 RETRY_AFTER_FAIL  = 300   # 5 minut do ponowienia po nieudanym pobraniu
 
 TZ_LOCAL = ZoneInfo("Europe/Warsaw")
+
+# Najdalszy dzień, o który można zapytać get_upcoming() (main.py prosi o 30);
+# do tylu dni naprzód rozwijamy wydarzenia cykliczne — nigdy bez ograniczenia
+MAX_DAYS_AHEAD = 30
+
+
+def _today() -> date:
+    """Dzisiejsza data w Europe/Warsaw (jedno miejsce, łatwe do podmiany w testach)."""
+    return datetime.now(TZ_LOCAL).date()
 
 DAYS_PL   = ["Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela"]
 MONTHS_PL = ["stycznia","lutego","marca","kwietnia","maja","czerwca",
@@ -86,6 +97,29 @@ class CalendarICal:
         self._last_fetch: float = 0.0
         self._configured = False
         self._urls_loaded = False  # czy konfiguracja była już wczytana (do wykrycia zmiany URL-i)
+        self._src_ok_ts: dict[str, float] = {}   # znacznik źródła → czas jego ostatniego udanego pobrania
+        self._loaded_ts: Optional[float] = None  # "ts" pliku cache, z którego pochodzą dane z poprzedniego procesu
+
+    @staticmethod
+    def _src_id(url: str) -> str:
+        """Krótki znacznik źródła — nigdy sam URL (to sekret)."""
+        return hashlib.sha1(url.encode()).hexdigest()[:8]
+
+    @property
+    def last_success_ts(self) -> Optional[float]:
+        """Kiedy (Unix, s) pobrano najstarsze z aktualnie skonfigurowanych źródeł iCal.
+
+        Liczy się najstarsze, bo to mówi, jak stare mogą być pokazywane wydarzenia
+        (źródło, które padło, nadal pokazuje wydarzenia sprzed jego ostatniego
+        sukcesu). Źródła bez żadnych danych pomijamy; None gdy żadne nie ma danych.
+        Po restarcie plik cache zna tylko jeden czas ("ts"), więc źródła, które
+        jeszcze nie pobrały się w tym procesie, dostają właśnie ten czas."""
+        stamps = []
+        for url in self._ical_urls:
+            ts = self._src_ok_ts.get(self._src_id(url), self._loaded_ts)
+            if ts is not None:
+                stamps.append(ts)
+        return min(stamps) if stamps else None
 
     def load_config(self):
         if not BOARD_CONFIG_PATH.exists():
@@ -106,6 +140,8 @@ class CalendarICal:
             if self._urls_loaded and new_urls != self._ical_urls:
                 self._events = []
                 self._last_fetch = 0.0
+                self._src_ok_ts = {}
+                self._loaded_ts = None
                 try:
                     CACHE_PATH.unlink(missing_ok=True)
                 except Exception:
@@ -129,6 +165,7 @@ class CalendarICal:
                 if time.time() - cached.get("ts", 0) < CACHE_TTL:
                     self._events = cached.get("events", [])
                     self._last_fetch = cached["ts"]
+                    self._loaded_ts = cached["ts"]
                     return
             except Exception:
                 pass
@@ -141,21 +178,27 @@ class CalendarICal:
         prev = list(self._events)
         if not prev and CACHE_PATH.exists():
             try:
-                prev = json.loads(CACHE_PATH.read_text(encoding="utf-8")).get("events", [])
+                stare = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+                prev = stare.get("events", [])
+                if prev and self._loaded_ts is None:
+                    self._loaded_ts = stare.get("ts")
             except Exception:
                 prev = []
         all_events = []
         failed = set()  # znaczniki źródeł, które się nie pobrały
+        succeeded = set()
         for url in self._ical_urls:
             # Krótki znacznik źródła — nigdy sam URL (to sekret)
-            src = hashlib.sha1(url.encode()).hexdigest()[:8]
+            src = self._src_id(url)
             try:
                 r = requests.get(url, timeout=15)
                 r.raise_for_status()
-                events = self._parse(r.text)
+                # bajty, nie r.text — biblioteka sama rozpoznaje UTF-8 (bez zgadywania kodowania)
+                events = self._parse(r.content)
                 for ev in events:
                     ev["src"] = src
                 all_events.extend(events)
+                succeeded.add(src)
                 log.info("Kalendarz: pobrano %d wydarzeń z %s", len(events), url[:50])
             except Exception as e:
                 failed.add(src)
@@ -164,7 +207,7 @@ class CalendarICal:
             # Wydarzenia ze źródeł, które padły, zostają z poprzedniego pobrania
             carried = [ev for ev in prev if ev.get("src") in failed]
             all_events.extend(carried)
-            if len(failed) == len({hashlib.sha1(u.encode()).hexdigest()[:8] for u in self._ical_urls}):
+            if len(failed) == len({self._src_id(u) for u in self._ical_urls}):
                 # Wszystkie źródła padły — nie zapisuj pliku, ponów za RETRY_AFTER_FAIL
                 log.warning("Kalendarz: wszystkie źródła niedostępne, zachowuję poprzednie dane (%d)",
                             len(prev))
@@ -172,16 +215,19 @@ class CalendarICal:
                     self._events = prev
                 self._last_fetch = time.time() - CACHE_TTL + RETRY_AFTER_FAIL
                 return
-        # Posortuj i usuń duplikaty po summary+start_date
+        # Posortuj i usuń duplikaty: ten sam tytuł, ten sam start (data i godzina)
+        # i ten sam znacznik całodniowości = to samo wydarzenie z dwóch źródeł
         seen = set()
         unique = []
         for ev in sorted(all_events, key=lambda e: e.get("start_dt", "")):
-            key = (ev.get("summary"), ev.get("start_date"))
+            key = (ev.get("summary"), ev.get("start_dt"), bool(ev.get("all_day")))
             if key not in seen:
                 seen.add(key)
                 unique.append(ev)
         self._events = unique
         self._last_fetch = time.time()
+        for src in succeeded:
+            self._src_ok_ts[src] = self._last_fetch
         try:
             write_text_atomic(CACHE_PATH, json.dumps({
                 "ts":     self._last_fetch,
@@ -191,84 +237,54 @@ class CalendarICal:
             log.warning("Kalendarz: błąd zapisu cache: %s", e)
         log.info("Kalendarz: łącznie %d wydarzeń", len(self._events))
 
-    def _parse(self, ical_text: str) -> list[dict]:
-        """Parsuj iCal i zwróć listę wydarzeń."""
+    def _parse(self, ical_text: "str | bytes", today: Optional[date] = None) -> list[dict]:
+        """Parsuj iCal i zwróć wydarzenia z okna [dziś, dziś + MAX_DAYS_AHEAD + 2 dni).
+
+        Wydarzenia cykliczne (RRULE/RDATE/EXDATE/RECURRENCE-ID) są rozwijane do
+        pojedynczych wystąpień tylko w tym oknie. Nieparsowalny feed rzuca wyjątek
+        (źródło traktowane jak niedostępne); pojedyncze wadliwe wydarzenie jest pomijane."""
+        today = today or _today()
+        win_start = datetime.combine(today, datetime.min.time(), tzinfo=TZ_LOCAL)
+        win_end   = win_start + timedelta(days=MAX_DAYS_AHEAD + 2)
+
+        cal = icalendar.Calendar.from_ical(ical_text)
+        query = recurring_ical_events.of(cal, skip_bad_series=True)
+
         events = []
-        current = {}
-        in_event = False
-        in_description = False
-        description_lines = []
-
-        for line in ical_text.splitlines():
-            # Obsługa zawijania wierszy (spacja lub tab na początku = kontynuacja)
-            if line.startswith((" ", "\t")) and current:
-                key = list(current.keys())[-1] if current else None
-                if key:
-                    current[key] += line.lstrip()
+        for comp in query.between(win_start, win_end):
+            try:
+                event = self._process_event(comp)
+            except Exception as e:
+                log.warning("Kalendarz: pominięto wadliwe wydarzenie: %s", e)
                 continue
-
-            if in_description and not line.startswith("DESCRIPTION"):
-                if line.startswith((" ", "\t")):
-                    description_lines.append(line.lstrip())
-                    continue
-
-            if line == "BEGIN:VEVENT":
-                in_event = True
-                current = {}
-                description_lines = []
-            elif line == "END:VEVENT":
-                if current:
-                    event = self._process_event(current)
-                    if event:
-                        events.append(event)
-                in_event = False
-                current = {}
-            elif in_event:
-                if ":" in line:
-                    key, _, val = line.partition(":")
-                    # Usuń parametry (np. DTSTART;TZID=Europe/Warsaw)
-                    key_base = key.split(";")[0]
-                    current[key_base] = val
-                    current[key] = val  # zachowaj też oryginalny klucz
-
+            if event:
+                events.append(event)
         return sorted(events, key=lambda e: e.get("start_dt", ""))
 
-    def _process_event(self, raw: dict) -> Optional[dict]:
-        """Przetwórz surowe pola iCal na słownik wydarzenia."""
-        summary = raw.get("SUMMARY", "Bez tytułu")
-        # Odkoduj escaped znaki
-        summary = summary.replace("\\,", ",").replace("\\n", " ").replace("\\;", ";")
+    @staticmethod
+    def _to_local(val) -> tuple[datetime, bool]:
+        """date/datetime z biblioteki -> (naiwny datetime czasu warszawskiego, all_day).
+        Dni całodzienne zostają bez zmian; czas pływający traktujemy jako lokalny."""
+        if isinstance(val, datetime):
+            if val.tzinfo is not None:
+                val = val.astimezone(TZ_LOCAL).replace(tzinfo=None)
+            return val, False
+        return datetime.combine(val, datetime.min.time()), True
 
-        # Parsuj datę startu
-        dtstart_raw = None
-        for key, val in raw.items():
-            if key.startswith("DTSTART"):
-                dtstart_raw = val
-                break
-
-        if not dtstart_raw:
+    def _process_event(self, comp) -> Optional[dict]:
+        """Przetwórz wystąpienie wydarzenia z biblioteki na słownik wydarzenia."""
+        if str(comp.get("STATUS", "")).upper() == "CANCELLED":
+            return None
+        if comp.get("DTSTART") is None:
             return None
 
-        start_dt, all_day = self._parse_dt(dtstart_raw, self._tzid_of(raw, "DTSTART"))
-        if not start_dt:
-            return None
+        summary = str(comp.get("SUMMARY", "") or "Bez tytułu").replace("\r", "").replace("\n", " ")
 
-        # Parsuj datę końca
-        dtend_raw = None
-        for key, val in raw.items():
-            if key.startswith("DTEND"):
-                dtend_raw = val
-                break
-
+        start_dt, all_day = self._to_local(comp.start)
         end_dt = None
-        if dtend_raw:
-            end_dt, _ = self._parse_dt(dtend_raw, self._tzid_of(raw, "DTEND"))
-
-        # Filtruj stare wydarzenia (starsze niż wczoraj)
-        today = date.today()
-        end_date = end_dt.date() if end_dt else start_dt.date()
-        if end_date < today - timedelta(days=1):
-            return None
+        # Biblioteka dolicza domyślny koniec; pokazujemy go tylko, gdy feed go podał
+        if comp.get("DTEND") is not None or comp.get("DURATION") is not None:
+            end_dt, _ = self._to_local(comp.end)
 
         return {
             "summary":  summary,
@@ -279,49 +295,11 @@ class CalendarICal:
             "start_time": start_dt.strftime("%H:%M") if not all_day else None,
         }
 
-    @staticmethod
-    def _tzid_of(raw: dict, prefix: str) -> Optional[str]:
-        """Wyciągnij TZID z oryginalnego klucza, np. DTSTART;TZID=America/New_York."""
-        for key in raw:
-            if key.startswith(prefix + ";"):
-                for param in key.split(";")[1:]:
-                    if param.upper().startswith("TZID="):
-                        return param[5:].strip('"')
-        return None
-
-    def _parse_dt(self, val: str, tzid: Optional[str] = None) -> tuple[Optional[datetime], bool]:
-        """Parsuj datę iCal. Zwraca (datetime, all_day). Czasy lokalne z TZID
-        spoza Europe/Warsaw są konwertowane na czas warszawski."""
-        val = val.strip()
-        try:
-            if len(val) == 8 and val.isdigit():
-                # Format: 20260506 — cały dzień
-                dt = datetime.strptime(val, "%Y%m%d")
-                return dt, True
-            elif "T" in val:
-                if val.endswith("Z"):
-                    # UTC — konwertuj na czas lokalny (Europe/Warsaw, z czasem letnim wg strefy)
-                    val_clean = val[:-1]
-                    dt_utc = datetime.strptime(val_clean[:15], "%Y%m%dT%H%M%S")
-                    dt = dt_utc.replace(tzinfo=timezone.utc).astimezone(TZ_LOCAL).replace(tzinfo=None)
-                else:
-                    # Czas lokalny (z TZID)
-                    val_clean = val[:15]
-                    dt = datetime.strptime(val_clean, "%Y%m%dT%H%M%S")
-                    if tzid and tzid != "Europe/Warsaw":
-                        try:
-                            dt = dt.replace(tzinfo=ZoneInfo(tzid)).astimezone(TZ_LOCAL).replace(tzinfo=None)
-                        except Exception:
-                            pass  # nieznana strefa — zostaw czas bez konwersji
-                return dt, False
-        except Exception as e:
-            log.debug("Błąd parsowania daty %r: %s", val, e)
-        return None, False
-
     def get_upcoming(self, days_ahead: int = 14) -> list[dict]:
         """Zwróć nadchodzące wydarzenia z etykietami dat."""
         self.ensure_fresh()
-        today = date.today()
+        today = _today()
+        days_ahead = min(days_ahead, MAX_DAYS_AHEAD)
         cutoff = today + timedelta(days=days_ahead)
         result = []
 
@@ -344,6 +322,8 @@ class CalendarICal:
                 if ev.get("end_dt"):
                     try:
                         end_date = date.fromisoformat(ev["end_dt"][:10])
+                        if ev.get("all_day"):
+                            end_date -= timedelta(days=1)  # DTEND całodniowych jest wyłączny
                         if end_date < today:
                             continue
                         date_label = "Trwa"

@@ -4,10 +4,73 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Konfiguracja – PEKA Board</title>
+<meta name="color-scheme" content="dark light">
+<script>
+// Schemat kolorów wg preferencji urządzenia: jasny = data-theme="light" na <html>
+// (tokeny motywu jasnego są zdefiniowane raz, w style.css). Skrypt jest synchroniczny
+// i działa przed pierwszym renderem, więc nie ma mignięcia złego schematu.
+(function () {
+  var mq = window.matchMedia("(prefers-color-scheme: light)");
+  function apply() {
+    if (mq.matches) document.documentElement.setAttribute("data-theme", "light");
+    else document.documentElement.removeAttribute("data-theme");
+  }
+  apply();
+  if (mq.addEventListener) mq.addEventListener("change", apply);
+})();
+</script>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/style.css">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="/static/vendor/fontawesome/fontawesome.css">
 <style>
+/* ── Kolory strony ────────────────────────────────────────────────────────────
+   Wspólne tokeny (--bg, --text, --gold …) pochodzą ze style.css; motyw jasny
+   włącza atrybut data-theme="light" na <html> (skrypt w <head>, wg preferencji
+   urządzenia). Poniżej tylko kolory, których tam nie ma — po jednej wartości
+   na schemat. */
+:root {
+  color-scheme: dark;
+  --field-border: var(--sep);             /* obramowanie pól i przycisków */
+  --focus:        var(--gold);            /* obrys fokusu */
+  --btn-add-bg:   #1a3a6a;  --btn-add-bg-h:  #2a4a8a;  --btn-add-fg: var(--text);
+  --btn-rem-bg:   #2a1010;  --btn-rem-bg-h:  #3a1818;  --btn-rem-fg: #e88;  --btn-rem-ring: transparent;
+  --btn-save-bg:  #1a4a1a;  --btn-save-bg-h: #2a5a2a;  --btn-save-fg: var(--green);  --btn-save-fg-h: var(--text);
+  --bw-head-bg:   rgba(245,166,35,0.15);  /* nagłówek kafelka modułu */
+  --bw-remove-fg: var(--red);
+  --pick-active-bg: rgba(245,166,35,0.12);
+  --overlay:      rgba(0,0,0,0.6);
+  --canvas-bg:    var(--bg2);
+  --grid-dot:     #2e3d63;                /* narożniki komórek siatki 12×16 */
+  --grid-dot-drag:#5f78b0;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --field-border: #7d7364;
+  --btn-add-bg:   #1a5276;  --btn-add-bg-h:  #154360;  --btn-add-fg: #ffffff;
+  --btn-rem-bg:   transparent;  --btn-rem-bg-h:  #e0d4ca;  --btn-rem-fg: var(--red);  --btn-rem-ring: var(--red);
+  --btn-save-bg:  #156a31;  --btn-save-bg-h: #0f4f24;  --btn-save-fg: #ffffff;  --btn-save-fg-h: #ffffff;
+  --bw-head-bg:   rgba(122,89,0,0.14);
+  --bw-remove-fg: #8a1f15;
+  --pick-active-bg: rgba(122,89,0,0.12);
+  --overlay:      rgba(26,26,26,0.5);
+  --grid-dot:     #b5ad9d;
+  --grid-dot-drag:#6b6354;
+}
+
+/* Fokus z klawiatury — widoczny w obu schematach */
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+input::placeholder { color: var(--dim); opacity: 1; }
+button:disabled, input:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* Przyciski ze style.css — kolory z tokenów strony */
+.btn-save   { background: var(--btn-save-bg); color: var(--btn-save-fg); }
+.btn-save:hover   { background: var(--btn-save-bg-h); color: var(--btn-save-fg-h); }
+.btn-remove { background: var(--btn-rem-bg); color: var(--btn-rem-fg); box-shadow: inset 0 0 0 1px var(--btn-rem-ring); }
+.btn-remove:hover { background: var(--btn-rem-bg-h); }
+
+/* Odstęp stopki z przyciskiem zapisu od sekcji powyżej (jak między sekcjami) */
+.cfg-panel > .cfg-footer { margin-top: 18px; }
+
 /* ── Zakładki ─────────────────────────────────────────────────────────────── */
 .cfg-tabs {
   display: flex;
@@ -38,6 +101,7 @@
   border-bottom-color: var(--bg3);
   margin-bottom: -2px;
 }
+.cfg-tab:focus-visible { outline-offset: -2px; }
 .cfg-panel { display: none; }
 .cfg-panel.active { display: block; }
 
@@ -81,23 +145,21 @@
 .settings-row input[type="number"] {
   flex: 1;
   background: var(--bg);
-  border: 1px solid var(--sep);
+  border: 1px solid var(--field-border);
   border-radius: 5px;
   color: var(--text);
   font-size: 0.88rem;
   padding: 6px 9px;
-  outline: none;
 }
 .settings-row input:focus { border-color: var(--gold); }
 .settings-row select {
   flex: 1;
   background: var(--bg);
-  border: 1px solid var(--sep);
+  border: 1px solid var(--field-border);
   border-radius: 5px;
   color: var(--text);
   font-size: 0.88rem;
   padding: 6px 9px;
-  outline: none;
 }
 .settings-row select:focus { border-color: var(--gold); }
 
@@ -127,19 +189,18 @@
 .dyn-item input {
   flex: 1;
   background: var(--bg);
-  border: 1px solid var(--sep);
+  border: 1px solid var(--field-border);
   border-radius: 5px;
   color: var(--text);
   font-size: 0.85rem;
   padding: 5px 8px;
-  outline: none;
 }
 .dyn-item input:focus { border-color: var(--gold); }
 .dyn-item input.narrow { flex: 0 0 120px; }
-.btn-dyn-add  { background: #1a3a6a; color: var(--text); border: none; border-radius: 5px; cursor: pointer; padding: 5px 10px; font-size: 0.82rem; }
-.btn-dyn-add:hover { background: #2a4a8a; }
-.btn-dyn-rem  { background: #2a1010; color: #e88; border: none; border-radius: 5px; cursor: pointer; padding: 5px 8px; font-size: 0.82rem; }
-.btn-dyn-rem:hover { background: #3a1818; }
+.btn-dyn-add  { background: var(--btn-add-bg); color: var(--btn-add-fg); border: none; border-radius: 5px; cursor: pointer; padding: 5px 10px; font-size: 0.82rem; }
+.btn-dyn-add:hover { background: var(--btn-add-bg-h); }
+.btn-dyn-rem  { background: var(--btn-rem-bg); color: var(--btn-rem-fg); border: none; box-shadow: inset 0 0 0 1px var(--btn-rem-ring); border-radius: 5px; cursor: pointer; padding: 5px 8px; font-size: 0.82rem; }
+.btn-dyn-rem:hover { background: var(--btn-rem-bg-h); }
 
 /* Przełączalne sekcje zdjęć */
 .photo-source-panel { display: none; flex-direction: column; gap: 8px; }
@@ -148,30 +209,40 @@
 /* Autocomplete drużyn */
 .ac-wrap { position: relative; flex: 1; }
 .ac-drop  { position: absolute; top: 100%; left: 0; right: 0; z-index: 200;
-            background: var(--bg2); border: 1px solid var(--sep); border-radius: 0 0 5px 5px;
+            background: var(--bg2); border: 1px solid var(--field-border); border-radius: 0 0 5px 5px;
             max-height: 180px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
 .ac-drop li { padding: 5px 8px; cursor: pointer; font-size: 0.82rem; white-space: nowrap;
               overflow: hidden; text-overflow: ellipsis; }
 .ac-drop li:hover, .ac-drop li.ac-active { background: var(--sep); }
 .ac-sub   { color: var(--dim); font-size: 0.72rem; margin-left: 6px; }
+.ac-drop li:hover .ac-sub, .ac-drop li.ac-active .ac-sub { color: var(--text); }  /* kontrast na tle zaznaczenia */
 
 /* ── Edytor tablic ────────────────────────────────────────────────────────── */
 .boards-toolbar {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   margin-bottom: 12px;
 }
-.board-tabs { display: flex; gap: 6px; }
+.board-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .board-tab {
   padding: 6px 14px; border-radius: 6px; cursor: pointer;
-  background: var(--bg3); border: 1px solid var(--sep); color: var(--dim);
-  font-size: 0.85rem;
+  background: var(--bg3); border: 1px solid var(--field-border); color: var(--dim);
+  font-size: 0.85rem; font-family: inherit;
 }
+.board-tab:hover { color: var(--text); }
 .board-tab.active { background: var(--bg4); color: var(--gold); border-color: var(--gold); font-weight: bold; }
+.board-tab-badge { margin-left: 6px; font-size: 0.7rem; font-weight: normal; }
+.board-tab-badge i { font-size: 0.68rem; }
 .board-name-input {
-  background: var(--bg); border: 1px solid var(--sep); border-radius: 5px;
-  color: var(--text); font-size: 0.88rem; padding: 6px 9px; outline: none; min-width: 160px;
+  background: var(--bg); border: 1px solid var(--field-border); border-radius: 5px;
+  color: var(--text); font-size: 0.88rem; padding: 6px 9px; min-width: 160px;
 }
 .board-name-input:focus { border-color: var(--gold); }
+.btn-default-board {
+  background: transparent; color: var(--text); border: 1px solid var(--field-border);
+  border-radius: 5px; cursor: pointer; padding: 5px 10px; font-size: 0.82rem; font-family: inherit;
+}
+.btn-default-board:hover:not(:disabled) { background: var(--sep); }
+.btn-default-board:disabled { opacity: 1; cursor: default; color: var(--gold); border-color: var(--gold); }
 
 .boards-main { display: flex; gap: 14px; align-items: flex-start; }
 .boards-palette {
@@ -179,7 +250,7 @@
 }
 .palette-item {
   display: flex; align-items: center; gap: 8px; padding: 9px 12px;
-  background: var(--bg3); border: 1px solid var(--sep); border-radius: 7px;
+  background: var(--bg3); border: 1px solid var(--field-border); border-radius: 7px;
   color: var(--text); cursor: pointer; font-size: 0.9rem;
   width: 100%; text-align: left; font-family: inherit;
 }
@@ -188,18 +259,23 @@
 .boards-hint { font-size: 0.78rem; color: var(--dim); margin-top: 8px; line-height: 1.5; }
 
 .boards-canvas-wrap { flex: 1; min-width: 0; overflow: auto; }
+/* Płótno bez własnej ramki (ramkę mają kafelki modułów). Siatkę 12×16 pokazują
+   kropki w narożnikach komórek: okres = komórka + odstęp 4px; jaśniejsze podczas przeciągania. */
 .boards-canvas {
   display: grid;
   grid-template-columns: repeat(12, 1fr);
   grid-auto-rows: var(--cell-h, 38px);
   gap: 4px;
-  background:
-    repeating-linear-gradient(0deg, transparent, transparent calc(var(--cell-h,38px) - 1px), var(--sep) var(--cell-h,38px));
-  border: 1px solid var(--sep);
+  background-color: var(--canvas-bg);
+  background-image: radial-gradient(circle at calc(100% - 2px) calc(100% - 2px), var(--grid-dot) 1.4px, transparent 1.9px);
+  background-size: calc((100% + 4px) / 12) calc(var(--cell-h, 38px) + 4px);
   border-radius: 8px;
   padding: 0;
   position: relative;
   min-height: 200px;
+}
+.boards-canvas.dragging {
+  background-image: radial-gradient(circle at calc(100% - 2px) calc(100% - 2px), var(--grid-dot-drag) 1.6px, transparent 2.1px);
 }
 .bw {
   position: relative;
@@ -211,11 +287,11 @@
 .bw:active { cursor: grabbing; }
 .bw-head {
   display: flex; align-items: center; gap: 6px; padding: 4px 8px;
-  background: rgba(245,166,35,0.15); font-size: 0.78rem; color: var(--text);
+  background: var(--bw-head-bg); font-size: 0.78rem; color: var(--text);
 }
 .bw-head i { color: var(--gold); }
 .bw-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bw-remove { background: none; border: none; color: var(--red); cursor: pointer; font-size: 0.9rem; padding: 0 2px; }
+.bw-remove { background: none; border: none; color: var(--bw-remove-fg); cursor: pointer; font-size: 0.9rem; padding: 0 2px; }
 .bw-sub { padding: 2px 8px; font-size: 0.72rem; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bw-resize {
   position: absolute; right: 0; bottom: 0; width: 16px; height: 16px;
@@ -227,7 +303,7 @@
 
 /* Modal wyboru przystanku */
 .stop-picker-overlay {
-  position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+  position: fixed; inset: 0; background: var(--overlay);
   display: flex; align-items: center; justify-content: center; z-index: 500;
 }
 .stop-picker-box {
@@ -237,21 +313,25 @@
 }
 .stop-picker-box input[type="text"],
 .stop-picker-box input[type="number"] {
-  background: var(--bg); border: 1px solid var(--sep); border-radius: 5px;
-  color: var(--text); font-size: 0.9rem; padding: 7px 10px; outline: none;
+  background: var(--bg); border: 1px solid var(--field-border); border-radius: 5px;
+  color: var(--text); font-size: 0.9rem; padding: 7px 10px;
 }
 .stop-picker-box input:focus { border-color: var(--gold); }
-.sp-stops { list-style: none; max-height: 160px; overflow-y: auto; border: 1px solid var(--sep); border-radius: 5px; }
+/* Lista przystanków bez własnej ramki (ramka modalu wystarcza) — separatory zamiast obramowań */
+.sp-stops { list-style: none; max-height: 160px; overflow-y: auto; }
 .sp-stops:empty { display: none; }
-.sp-stops li { padding: 6px 10px; cursor: pointer; font-size: 0.85rem; }
-.sp-stops li:hover { background: var(--sep); }
+.sp-stops li + li { border-top: 1px solid var(--sep); }
+.sp-stop-btn { display: block; width: 100%; text-align: left; background: none; border: none; color: var(--text);
+               font: inherit; font-size: 0.85rem; padding: 6px 10px; cursor: pointer; }
+.sp-stop-btn:hover { background: var(--sep); }
 .sp-bollards { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow-y: auto; }
 .sp-boll {
-  padding: 6px 10px; border: 1px solid var(--sep); border-radius: 5px;
+  display: block; width: 100%; text-align: left; font: inherit; color: var(--text);
+  padding: 6px 10px; background: var(--bg3); border: 1px solid transparent; border-radius: 5px;
   cursor: pointer; font-size: 0.82rem;
 }
 .sp-boll:hover { background: var(--bg4); }
-.sp-boll.active { border-color: var(--gold); background: rgba(245,166,35,0.12); }
+.sp-boll.active { border-color: var(--gold); background: var(--pick-active-bg); }
 .sp-boll-header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
 .sp-boll-header strong { color: var(--gold); font-family: var(--font-mono); }
 .sp-boll-dir { color: var(--dim); font-size: 0.78rem; }
@@ -303,9 +383,11 @@
        ═══════════════════════════════════════════════════════════════════════ -->
   <div id="panel-boards" class="cfg-panel active">
     <div class="boards-toolbar">
-      <div class="board-tabs" id="board-tabs"></div>
+      <div class="board-tabs" id="board-tabs" role="tablist" aria-label="Tablice"></div>
       <button class="btn-dyn-add" onclick="addBoard()">➕ Nowa tablica</button>
-      <input type="text" id="board-name" class="board-name-input" placeholder="Nazwa tablicy" oninput="onBoardNameInput()">
+      <input type="text" id="board-name" class="board-name-input" placeholder="Nazwa tablicy" aria-label="Nazwa tablicy" oninput="onBoardNameInput()">
+      <button type="button" id="btn-default-board" class="btn-default-board" onclick="setDefaultBoard()"
+              title="Tablica pokazywana po uruchomieniu kiosku (zapisze się wraz z tablicami)">☆ Ustaw jako domyślną po starcie</button>
       <button class="btn-remove" onclick="removeBoard()">🗑 Usuń tablicę</button>
     </div>
     <div class="boards-main">
@@ -326,7 +408,7 @@
 
   <!-- Modal wyboru przystanku dla encji 'transit' -->
   <div id="stop-picker" class="stop-picker-overlay" style="display:none">
-    <div class="stop-picker-box">
+    <div class="stop-picker-box" role="dialog" aria-modal="true" aria-label="Wybierz przystanek i słupek">
       <div class="cfg-section-title">Wybierz przystanek i słupek</div>
       <input type="text" id="sp-search" placeholder="Wpisz nazwę przystanku…" oninput="spSearch()" autocomplete="off">
       <ul id="sp-stops" class="sp-stops"></ul>
@@ -443,7 +525,8 @@
           <input type="text" id="local-path" placeholder="/home/ernie/photos">
         </div>
         <div style="font-size:0.75rem;color:var(--dim)">
-          Obsługiwane formaty: jpg, jpeg, png, webp, gif, bmp
+          Obsługiwane formaty: jpg, jpeg, png, webp, gif, bmp<br>
+          Zdjęcia z podfolderów są uwzględniane (pomijane są wpisy zaczynające się od „.”, „@” i „#”).
         </div>
       </div>
 
@@ -546,6 +629,16 @@
         <div style="font-size:0.75rem;color:var(--dim)">
           Hasło do strony konfiguracji (login: <code>peka</code>). Zostaw puste żeby nie zmieniać.
         </div>
+        <div class="settings-row" style="margin-top:14px">
+          <label for="kiosk-ips">Adresy kiosku (IP)</label>
+          <input type="text" id="kiosk-ips" placeholder="np. 192.168.1.50, 192.168.1.0/24" autocomplete="off">
+        </div>
+        <div style="font-size:0.75rem;color:var(--dim)">
+          Po wpisaniu adresów przełączanie motywu i tablicy jest przyjmowane tylko z nich (oraz z localhost);
+          z innych adresów wymaga hasła. Adresy oddziel przecinkami, możesz podać sieć (np. <code>192.168.1.0/24</code>).
+          Puste = bez ograniczeń.
+        </div>
+        <div id="client-ip-info" style="font-size:0.75rem;color:var(--dim);margin-top:4px"></div>
       </div>
 
     </div>
@@ -598,6 +691,8 @@ let boardsState  = null;
 let curBoard     = 0;
 let boardsLoaded = false;
 let boardsLoadFailed = false;
+let defaultBoard = null;   // obiekt tablicy domyślnej po starcie (null = nieznana / nie zmieniana)
+let defaultDirty = false;  // użytkownik wskazał domyślną — wyślij default_active przy zapisie
 let widgetSeq    = 1;
 let editorCellH  = 38;  // bieżąca wysokość komórki płótna (px) — liczona pod proporcję 16:9
 
@@ -616,9 +711,14 @@ async function loadBoardsEditor() {
   if (ok) {
     boardsLoadFailed = false;
     boardsLoaded = true;
+    // Serwer może zwracać default_active (indeks tablicy domyślnej po starcie); gdy brak — nieznana
+    const da = boardsState.default_active;
+    defaultBoard = Number.isInteger(da) && boardsState.boards[da] ? boardsState.boards[da] : null;
+    defaultDirty = false;
     curBoard = Math.min(boardsState.active || 0, Math.max(0, boardsState.boards.length - 1));
   } else {
     boardsState = { active: 0, boards: [] };
+    defaultBoard = null; defaultDirty = false;
     boardsLoadFailed = true;
     boardsLoaded = false;
     curBoard = 0;
@@ -637,15 +737,54 @@ function renderPalette() {
 
 function renderBoardTabs() {
   const el = document.getElementById("board-tabs");
-  el.innerHTML = boardsState.boards.map((b, i) =>
-    `<div class="board-tab ${i === curBoard ? 'active' : ''}" onclick="selectBoard(${i})">${esc(b.name || ('Tablica ' + (i+1)))}</div>`
-  ).join("");
+  el.innerHTML = boardsState.boards.map((b, i) => {
+    const badge = b === defaultBoard
+      ? `<span class="board-tab-badge"><i class="fa-solid fa-star" aria-hidden="true"></i> domyślna</span>`
+      : "";
+    return `<button type="button" role="tab" class="board-tab ${i === curBoard ? 'active' : ''}"
+      aria-selected="${i === curBoard}" tabindex="${i === curBoard ? 0 : -1}"
+      onclick="selectBoard(${i})">${esc(b.name || ('Tablica ' + (i+1)))}${badge}</button>`;
+  }).join("");
   const nameInp = document.getElementById("board-name");
   nameInp.value = boardsState.boards[curBoard] ? (boardsState.boards[curBoard].name || "") : "";
   nameInp.disabled = !boardsState.boards.length;
+  renderDefaultButton();
 }
 
+// Strzałki/Home/End przesuwają wybór między zakładkami (wzorzec tablist, aktywacja automatyczna)
+document.getElementById("board-tabs").addEventListener("keydown", (e) => {
+  const n = boardsState ? boardsState.boards.length : 0;
+  if (!n) return;
+  let i = null;
+  if (e.key === "ArrowRight") i = (curBoard + 1) % n;
+  else if (e.key === "ArrowLeft") i = (curBoard - 1 + n) % n;
+  else if (e.key === "Home") i = 0;
+  else if (e.key === "End") i = n - 1;
+  if (i === null) return;
+  e.preventDefault();
+  selectBoard(i);
+  const t = document.querySelectorAll("#board-tabs .board-tab")[i];
+  if (t) t.focus();
+});
+
 function selectBoard(i) { curBoard = i; renderBoardTabs(); renderCanvas(); }
+
+// ── Tablica domyślna po starcie kiosku ──────────────────────────────────────────
+function renderDefaultButton() {
+  const btn = document.getElementById("btn-default-board");
+  const b = boardsState.boards[curBoard];
+  const isDef = !!b && b === defaultBoard;
+  btn.disabled = !b || isDef;
+  btn.textContent = isDef ? "★ Domyślna po starcie" : "☆ Ustaw jako domyślną po starcie";
+}
+
+function setDefaultBoard() {
+  const b = boardsState.boards[curBoard];
+  if (!b) return;
+  defaultBoard = b; defaultDirty = true;
+  renderBoardTabs();
+  showBoardsMsg("Domyślna po starcie: " + (b.name || ("Tablica " + (curBoard + 1))) + " (zapisze się z tablicami)");
+}
 
 function addBoard() {
   if (boardsLoadFailed) { showBoardsMsg("⚠ Tablice nie zostały wczytane — odśwież stronę"); return; }
@@ -659,7 +798,13 @@ function addBoard() {
 function removeBoard() {
   if (!boardsState.boards.length) return;
   if (!confirm("Usunąć tę tablicę?")) return;
-  boardsState.boards.splice(curBoard, 1);
+  const removed = boardsState.boards.splice(curBoard, 1)[0];
+  // Domyślna wskazuje obiekt tablicy, więc przy usunięciu innej tablicy nadal wskazuje tę samą;
+  // usunięto domyślną → pierwsza z pozostałych
+  if (removed === defaultBoard) {
+    defaultBoard = boardsState.boards[0] || null;
+    defaultDirty = !!defaultBoard;
+  }
   curBoard = Math.max(0, curBoard - 1);
   renderBoardTabs(); renderCanvas();
 }
@@ -751,7 +896,7 @@ function renderCanvas() {
       <div class="bw-head">
         <i class="fa-solid ${def.icon}"></i>
         <span class="bw-title">${esc(def.label)}</span>
-        <button class="bw-remove" onclick="removeWidget('${w.id}')" title="Usuń">✕</button>
+        <button type="button" class="bw-remove" onclick="removeWidget('${w.id}')" title="Usuń" aria-label="Usuń moduł ${esc(def.label)}">✕</button>
       </div>
       ${sub}
       <div class="bw-resize"></div>`;
@@ -771,6 +916,7 @@ function attachDrag(el, w) {
     const startX = e.clientX, startY = e.clientY;
     const ox = w.x || 0, oy = w.y || 0, ow = w.w, oh = w.h;
     el.setPointerCapture(e.pointerId);
+    canvas.classList.add("dragging");
 
     function move(ev) {
       const dCol = Math.round((ev.clientX - startX) / cellW);
@@ -786,6 +932,7 @@ function attachDrag(el, w) {
     }
     function up() {
       try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+      canvas.classList.remove("dragging");
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
@@ -797,15 +944,24 @@ function attachDrag(el, w) {
   });
 }
 
+// Treść zapisu: stan edytora + default_active (indeks tablicy domyślnej po starcie).
+// Gdy domyślnej nie znamy i użytkownik jej nie wskazał — pole pomijamy (serwer zostawia zapisaną).
+function boardsPayload() {
+  const body = Object.assign({}, boardsState);
+  delete body.default_active;
+  const idx = defaultBoard ? boardsState.boards.indexOf(defaultBoard) : -1;
+  if (idx >= 0) body.default_active = idx;
+  return body;
+}
+
 async function saveBoards() {
   if (boardsLoadFailed) { showBoardsMsg("⚠ Tablice nie zostały wczytane — odśwież stronę"); return; }
   if (boardsState.boards.length) onBoardNameInput();
-  boardsState.active = Math.min(curBoard, Math.max(0, boardsState.boards.length - 1));
   try {
     const r = await fetch("/api/boards", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(boardsState),
+      body: JSON.stringify(boardsPayload()),
     });
     if (r.ok) { window.location.href = "/"; }
     else {
@@ -837,6 +993,9 @@ function openStopPicker() {
   document.getElementById("sp-search").focus();
 }
 function spClose() { document.getElementById("stop-picker").style.display = "none"; }
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.getElementById("stop-picker").style.display !== "none") spClose();
+});
 
 function spSearch() {
   clearTimeout(spJob);
@@ -847,7 +1006,7 @@ function spSearch() {
       const r = await fetch(`/api/stops/search?q=${encodeURIComponent(q)}`);
       spStops = await r.json();
       document.getElementById("sp-stops").innerHTML =
-        spStops.map((s, i) => `<li onclick="spPickStop(${i})">${esc(s.name)}</li>`).join("");
+        spStops.map((s, i) => `<li><button type="button" class="sp-stop-btn" onclick="spPickStop(${i})">${esc(s.name)}</button></li>`).join("");
     } catch(e) {}
   }, 350);
 }
@@ -864,23 +1023,26 @@ async function spPickStop(i) {
         const dirs = ld.directions && ld.directions.length
           ? `<span class="boll-line-dirs">${esc(ld.directions.join(", "))}</span>`
           : "";
-        return `<div class="boll-line-row">
+        return `<span class="boll-line-row">
           <span class="boll-line-badge">${esc(ld.line)}</span>${dirs}
-        </div>`;
+        </span>`;
       }).join("");
-      return `<div class="sp-boll" onclick="spPickBollard(${j})">
-        <div class="sp-boll-header">
+      return `<button type="button" class="sp-boll" aria-pressed="false" onclick="spPickBollard(${j})">
+        <span class="sp-boll-header">
           <strong>${esc(b.symbol)}</strong>${b.direction ? `<span class="sp-boll-dir">${esc(b.direction)}</span>` : ""}
-        </div>
-        <div class="sp-boll-lines">${linesHtml}</div>
-      </div>`;
+        </span>
+        <span class="sp-boll-lines">${linesHtml}</span>
+      </button>`;
     }).join("");
   } catch(e) {}
 }
 
 function spPickBollard(j) {
   spSelectedBollard = spBollards[j];
-  document.querySelectorAll(".sp-boll").forEach((d, k) => d.classList.toggle("active", k === j));
+  document.querySelectorAll(".sp-boll").forEach((d, k) => {
+    d.classList.toggle("active", k === j);
+    d.setAttribute("aria-pressed", k === j ? "true" : "false");
+  });
 }
 
 function spConfirm() {
@@ -949,11 +1111,18 @@ function applySettings(s) {
   const wth = s.weather || {};
   document.getElementById("weather-lat").value    = wth.lat ?? "";
   document.getElementById("weather-lon").value    = wth.lon ?? "";
+  // Domyślne godziny dostarcza serwer (DEFAULT_THEME w main.py) — pola zawsze dostają wartość z odpowiedzi
   const thm = s.theme || {};
-  document.getElementById("theme-dark-from").value  = thm.dark_from  ?? "21";
-  document.getElementById("theme-dark-until").value = thm.dark_until ?? "7";
+  themeLoaded = { dark_from: thm.dark_from, dark_until: thm.dark_until };
+  document.getElementById("theme-dark-from").value  = thm.dark_from  ?? "";
+  document.getElementById("theme-dark-until").value = thm.dark_until ?? "";
   document.getElementById("new-password").value   = "";
+  document.getElementById("kiosk-ips").value      = (s.kiosk_ips || []).join(", ");
+  document.getElementById("client-ip-info").textContent =
+    s.client_ip ? `Ten komputer łączy się z adresu: ${s.client_ip}` : "";
 }
+
+let themeLoaded = { dark_from: undefined, dark_until: undefined };
 
 function collectSettings() {
   // Sport
@@ -1003,11 +1172,15 @@ function collectSettings() {
   const darkFromVal  = parseInt(document.getElementById("theme-dark-from").value,  10);
   const darkUntilVal = parseInt(document.getElementById("theme-dark-until").value, 10);
   const theme = {
-    dark_from:  Number.isNaN(darkFromVal)  ? 21 : darkFromVal,
-    dark_until: Number.isNaN(darkUntilVal) ? 7  : darkUntilVal,
+    // Puste pole → ostatnia wartość z serwera (bez własnych domyślnych w kodzie strony)
+    dark_from:  Number.isNaN(darkFromVal)  ? themeLoaded.dark_from  : darkFromVal,
+    dark_until: Number.isNaN(darkUntilVal) ? themeLoaded.dark_until : darkUntilVal,
   };
 
-  return { sports, photos, calendar, weather, theme, config_password };
+  const kiosk_ips = document.getElementById("kiosk-ips").value
+    .split(",").map(x => x.trim()).filter(Boolean);
+
+  return { sports, photos, calendar, weather, theme, kiosk_ips, config_password };
 }
 
 function activeMsgId() {
@@ -1067,8 +1240,11 @@ function attachAutocomplete(input, fetchFn, onSelect) {
     if (!items.length) return;
     drop = document.createElement("ul");
     drop.className = "ac-drop";
+    drop.setAttribute("role", "listbox");
     items.forEach(item => {
       const li = document.createElement("li");
+      li.setAttribute("role", "option");
+      li._item = item;
       const sub = item.division || item.id || "";
       li.innerHTML = esc(item.name) + (sub ? `<span class="ac-sub">${esc(sub)}</span>` : "");
       li.addEventListener("mousedown", e => { e.preventDefault(); onSelect(item); closeDrop(); });
@@ -1091,6 +1267,25 @@ function attachAutocomplete(input, fetchFn, onSelect) {
     }, 300);
   });
 
+  // Klawiatura: strzałki wybierają podpowiedź (.ac-active), Enter zatwierdza, Esc zamyka
+  input.addEventListener("keydown", e => {
+    if (!drop) return;
+    const lis = [...drop.children];
+    let k = lis.findIndex(li => li.classList.contains("ac-active"));
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      lis.forEach(li => li.classList.remove("ac-active"));
+      k = e.key === "ArrowDown" ? (k + 1) % lis.length : (k <= 0 ? lis.length - 1 : k - 1);
+      lis[k].classList.add("ac-active");
+      lis[k].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter" && k >= 0) {
+      e.preventDefault();
+      onSelect(lis[k]._item); closeDrop();
+    } else if (e.key === "Escape") {
+      closeDrop();
+    }
+  });
+
   input.addEventListener("blur", () => setTimeout(closeDrop, 200));
 }
 
@@ -1104,7 +1299,7 @@ function addSoccerRow(item = {}) {
       <input class="s-team" type="text" placeholder="Drużyna" value="${esc(item.team||'')}" autocomplete="off">
     </div>
     <input class="s-name narrow" type="text" placeholder="Etykieta" value="${esc(item.name||'')}">
-    <button class="btn-dyn-rem" onclick="this.parentElement.remove()">✕</button>`;
+    <button type="button" class="btn-dyn-rem" aria-label="Usuń wiersz" onclick="this.parentElement.remove()">✕</button>`;
   el.appendChild(div);
 
   const leagueInput = div.querySelector(".s-league");
@@ -1154,7 +1349,7 @@ function addUrlRow(url = "") {
   div.className = "dyn-item url-row";
   div.innerHTML = `
     <input type="text" placeholder="https://example.com/zdjecie.jpg" value="${esc(url)}">
-    <button class="btn-dyn-rem" onclick="this.parentElement.remove()">✕</button>`;
+    <button type="button" class="btn-dyn-rem" aria-label="Usuń wiersz" onclick="this.parentElement.remove()">✕</button>`;
   el.appendChild(div);
 }
 
@@ -1170,7 +1365,7 @@ function addIcalRow(url = "") {
   div.className = "dyn-item ical-row";
   div.innerHTML = `
     <input type="text" placeholder="https://calendar.google.com/calendar/ical/..." value="${esc(url)}">
-    <button class="btn-dyn-rem" onclick="this.parentElement.remove()">✕</button>`;
+    <button type="button" class="btn-dyn-rem" aria-label="Usuń wiersz" onclick="this.parentElement.remove()">✕</button>`;
   el.appendChild(div);
 }
 

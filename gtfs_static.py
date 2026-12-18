@@ -20,9 +20,10 @@ import sqlite3
 import threading
 import time
 import zipfile
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 import requests
 
 log = logging.getLogger(__name__)
@@ -36,7 +37,8 @@ VEHICLE_DICT_URL = "https://www.ztm.poznan.pl/pl/dla-deweloperow/getGtfsRtFile/?
 # stop_times.txt (~1,1 mln wierszy) trzymamy w SQLite zamiast w RAM — na RPi
 # z 4GB RAM materializacja całego pliku jako listy dictów w Pythonie potrafiła
 # zająć >1GB i zawiesić serwis. DB_TMP_PATH budowana jest od zera przy każdym
-# przeładowaniu i podmieniana atomowo (os.replace) na DB_PATH dopiero po sukcesie.
+# przeładowaniu i podmieniana atomowo (os.replace) na DB_PATH dopiero po sukcesie
+# całego parsowania; razem z bazą publikowana jest jedna migawka (_Snapshot).
 DB_PATH     = Path("gtfs_static.db")
 DB_TMP_PATH = Path("gtfs_static.db.new")
 
@@ -46,46 +48,62 @@ RETRY_AFTER_FAIL = 900    # 15 min po nieudanym pobraniu/parsowaniu
 RETRY_NOT_FRESH  = 3600   # 1 h po udanym ładowaniu paczki, która nie obejmuje dziś
 
 
+@dataclass(frozen=True)
+class _Snapshot:
+    """Wszystko, co należy do jednej załadowanej paczki GTFS.
+
+    Budowana w całości poza obiegiem i publikowana jednym przypisaniem
+    (GTFSStatic._snap) dopiero po udanym sparsowaniu całej paczki — czytelnik
+    widzi albo całą starą, albo całą nową paczkę, nigdy mieszankę.
+    Słowniki po publikacji nie są modyfikowane.
+    """
+    # LUKLL02 → "1234" i odwrotnie
+    stop_code_to_id: dict = field(default_factory=dict)
+    stop_id_to_code: dict = field(default_factory=dict)
+    stop_id_to_name: dict = field(default_factory=dict)
+    # trip_id → {route_id, service_id, headsign, direction}
+    trips:           dict = field(default_factory=dict)
+    # route_id → route_short_name (numer linii)
+    routes:          dict = field(default_factory=dict)
+    # service_id → {days: set, start, end}
+    calendar:        dict = field(default_factory=dict)
+    # service_id → { date_str: exception_type }  (1=dodany, 2=usunięty)
+    calendar_dates:  dict = field(default_factory=dict)
+    # Kalendarz z poprzedniej paczki (dla kursów overnight)
+    prev_calendar:       dict = field(default_factory=dict)
+    prev_calendar_dates: dict = field(default_factory=dict)
+    # Fallback trip_id (bez prefiksu prev_) → {seq → stop_name} dla kursów
+    # nocnych — enrich_departures w gtfs_rt.py szuka po nieprefiksowanym id.
+    overnight_trip_stop_names: dict = field(default_factory=dict)
+    # Mapowanie prev_trip_id → current_trip_id (po route+stop+time)
+    overnight_trip_map:        dict = field(default_factory=dict)
+
+    feed_start:       Optional[date] = None
+    feed_end:         Optional[date] = None
+    # Czy feed_start pochodzi z feed_info.txt (a nie z domyślnej wartości)
+    feed_start_known: bool = False
+
+    # Baza SQLite tej paczki (stop_times) i i-węzeł jej pliku — pozwala
+    # czytelnikowi sprawdzić, że otwarty plik pasuje do tej migawki.
+    db_path: Optional[Path] = None
+    db_ino:  Optional[int]  = None
+
+
+_EMPTY_SNAPSHOT = _Snapshot()
+
+
 class GTFSStatic:
     def __init__(self):
-        self.stop_code_to_id: dict[str, str] = {}   # LUKLL02 → "1234"
-        self.stop_id_to_code: dict[str, str] = {}
-        self.stop_id_to_name: dict[str, str] = {}
-
-        # stop_times.txt jest w SQLite (gtfs_static.db, tabela stop_times) —
-        # zbyt duże (~1,1 mln wierszy), by trzymać w RAM jako dict Pythona.
-
-        # trip_id → {route_id, service_id, headsign, direction_id}
-        self.trips: dict[str, dict] = {}
-
-        # route_id → route_short_name (numer linii)
-        self.routes: dict[str, str] = {}
-
-        # service_id → {days: set, start, end}
-        self.calendar: dict[str, dict] = {}
-
-        # service_id → { date_str: exception_type }  (1=dodany, 2=usunięty)
-        self.calendar_dates: dict[str, dict[str, int]] = {}
+        # Aktualnie opublikowana paczka (słowniki + baza). Pola poniżej
+        # (stop_code_to_id, trips, routes, _feed_end_date, …) są tylko
+        # właściwościami odczytu, delegującymi do tej migawki.
+        self._snap: _Snapshot = _EMPTY_SNAPSHOT
 
         # vehicle_id → {low_floor, air_conditioner, ramp, ticket_machine, usb}
+        # Słownik pojazdów jest pobierany osobno i niezależnie od paczki GTFS,
+        # więc zostaje poza migawką.
         self.vehicles: dict[str, dict] = {}
 
-        # Fallback trip_id (bez prefiksu prev_) → {seq → stop_name} dla kursów
-        # nocnych — enrich_departures w gtfs_rt.py szuka po nieprefiksowanym
-        # id, więc te wpisy nie mogą trafić do tabeli stop_times pod prev_id.
-        # Rozmiar = liczba nocnych wpisów (setki-tysiące), nie problem pamięciowy.
-        self._overnight_trip_stop_names: dict[str, dict[int, str]] = {}
-
-        # Kalendarz z poprzedniej paczki (dla kursów overnight)
-        self.prev_calendar: dict[str, dict] = {}
-        self.prev_calendar_dates: dict[str, dict[str, int]] = {}
-
-        # Mapowanie prev_trip_id → current_trip_id (po route+stop+time)
-        self._overnight_trip_map: dict[str, str] = {}
-
-        self._feed_end_date: Optional[date] = None
-        self._feed_start_date: Optional[date] = None
-        self._loaded = False
         self._current_package_url: Optional[str] = None
 
         # time.time() przed którym nie ponawiamy ładowania z sieci (back-off)
@@ -95,6 +113,64 @@ class GTFSStatic:
         # FastAPI dla sync endpointów + osobny wątek _gtfs_watcher) — w
         # przeciwieństwie do asyncio.Lock, który nie chroni między wątkami.
         self._build_lock = threading.Lock()
+
+    # ── Widok bieżącej migawki (zgodność ze starymi nazwami atrybutów) ────────
+
+    @property
+    def stop_code_to_id(self) -> dict:
+        return self._snap.stop_code_to_id
+
+    @property
+    def stop_id_to_code(self) -> dict:
+        return self._snap.stop_id_to_code
+
+    @property
+    def stop_id_to_name(self) -> dict:
+        return self._snap.stop_id_to_name
+
+    @property
+    def trips(self) -> dict:
+        return self._snap.trips
+
+    @property
+    def routes(self) -> dict:
+        return self._snap.routes
+
+    @property
+    def calendar(self) -> dict:
+        return self._snap.calendar
+
+    @property
+    def calendar_dates(self) -> dict:
+        return self._snap.calendar_dates
+
+    @property
+    def prev_calendar(self) -> dict:
+        return self._snap.prev_calendar
+
+    @property
+    def prev_calendar_dates(self) -> dict:
+        return self._snap.prev_calendar_dates
+
+    @property
+    def _overnight_trip_stop_names(self) -> dict:
+        return self._snap.overnight_trip_stop_names
+
+    @property
+    def _overnight_trip_map(self) -> dict:
+        return self._snap.overnight_trip_map
+
+    @property
+    def _feed_start_date(self) -> Optional[date]:
+        return self._snap.feed_start
+
+    @property
+    def _feed_end_date(self) -> Optional[date]:
+        return self._snap.feed_end
+
+    @property
+    def _loaded(self) -> bool:
+        return self._snap.db_path is not None
 
     # ── Pobieranie i ładowanie ────────────────────────────────────────────────
 
@@ -138,7 +214,6 @@ class GTFSStatic:
                 self._parse_zip()
                 self._load_vehicle_dict()
                 self._current_package_url = curr_url
-                self._loaded = True
             except Exception as e:
                 self._next_attempt_ts = time.time() + RETRY_AFTER_FAIL
                 log.error("Ładowanie GTFS nie powiodło się: %s (kolejna próba za %d s)",
@@ -167,7 +242,6 @@ class GTFSStatic:
         try:
             self._parse_zip()
             self._load_vehicle_dict()
-            self._loaded = True
         except Exception as e:
             log.error("Nie udało się wczytać lokalnej kopii GTFS: %s", e)
             return False
@@ -199,7 +273,6 @@ class GTFSStatic:
             self._parse_zip()
             self._load_vehicle_dict()
             self._current_package_url = curr_url
-            self._loaded = True
             self._next_attempt_ts = 0.0
             log.info("GTFS: nowa paczka załadowana. Ważny: %s – %s",
                      self._feed_start_date, self._feed_end_date)
@@ -276,24 +349,47 @@ class GTFSStatic:
             raise
         log.info("Zapisano %s (%.1f MB)", path, path.stat().st_size / 1e6)
 
-    def _read_conn(self) -> sqlite3.Connection:
-        """Świeże połączenie SQLite do aktywnej bazy (per wywołanie, nie jedno
-        długożyjące połączenie) — dzięki temu każdy odczyt automatycznie widzi
-        najnowszy plik po atomowej podmianie w _parse_zip()."""
-        return sqlite3.connect(str(DB_PATH), timeout=5)
+    def _open_snapshot_conn(self) -> tuple:
+        """Świeże połączenie SQLite (per zapytanie) razem z migawką, do której
+        pasuje otwarty plik bazy. Zwraca (migawka, połączenie).
+
+        Plik bazy jest podmieniany przez os.replace, a migawka publikowana chwilę
+        później — porównanie i-węzła pliku z zapisanym w migawce wyłapuje
+        moment pomiędzy i ponawia odczyt, żeby słowniki i baza pochodziły
+        z tej samej paczki. Otwarte już połączenie nadal czyta stary plik."""
+        for proba in range(5):
+            snap = self._snap
+            if snap.db_path is None:
+                raise RuntimeError("Rozkład GTFS niedostępny")
+            conn = sqlite3.connect(str(snap.db_path), timeout=5)
+            try:
+                ino = os.stat(snap.db_path).st_ino
+            except OSError:
+                ino = None
+            if ino == snap.db_ino or proba == 4:
+                return snap, conn
+            conn.close()
+            time.sleep(0.05)
 
     def _parse_zip(self):
-        """Parsuj pliki CSV z ZIP-a. Dodatkowo doładuj nocne z poprzedniej paczki.
+        """Wczytaj paczkę z CACHE_PATH (+ nocne z CACHE_PREV_PATH) i opublikuj
+        jako nową migawkę — dopiero po pełnym sukcesie. W razie błędu
+        poprzednia paczka (słowniki i baza) zostaje w użyciu."""
+        self._snap = self._build_snapshot()
+
+    def _build_snapshot(self) -> _Snapshot:
+        """Zbuduj kompletną migawkę poza obiegiem.
 
         stop_times.txt trafia do SQLite (DB_TMP_PATH), budowanej od zera i
-        podmienianej atomowo (os.replace) na DB_PATH dopiero po sukcesie —
-        w razie błędu w trakcie budowy działająca baza zostaje nietknięta.
+        podmienianej atomowo (os.replace) na DB_PATH dopiero po sukcesie.
+        Nic w self nie jest tu modyfikowane.
         """
         DB_TMP_PATH.unlink(missing_ok=True)
         conn = sqlite3.connect(str(DB_TMP_PATH))
         try:
             # Na czas bulk-loadu wyłączamy trwałość zapisu — DB_TMP_PATH i tak
-            # jest tymczasowa, liczy się tylko szybkość budowy.
+            # jest tymczasowa. journal_mode=OFF nie zostawia plików -journal,
+            # -wal ani -shm.
             conn.execute("PRAGMA journal_mode=OFF")
             conn.execute("PRAGMA synchronous=OFF")
             conn.execute("PRAGMA temp_store=MEMORY")
@@ -310,25 +406,38 @@ class GTFSStatic:
 
             with zipfile.ZipFile(CACHE_PATH) as zf:
                 log.debug("Pliki w ZIP: %s", zf.namelist())
-                self._parse_feed_info(zf)
-                self._parse_stops(zf)
-                self._parse_routes(zf)
-                self._parse_trips(zf)
-                self._parse_calendar(zf)
-                self._parse_calendar_dates(zf)
+                feed_start, feed_end, start_known = self._parse_feed_info(zf)
+                id_to_name, code_to_id, id_to_code = self._parse_stops(zf)
+                routes    = self._parse_routes(zf)
+                trips     = self._parse_trips(zf)
+                calendar  = self._parse_calendar(zf)
+                cal_dates = self._parse_calendar_dates(zf)
                 self._parse_stop_times(zf, conn)
 
-            # Doładuj nocne kursy z poprzedniej paczki (godziny >= 24:00)
+            prev_calendar:  dict = {}
+            prev_cal_dates: dict = {}
+            stop_names:     dict = {}
+            overnight_map:  dict = {}
+
+            # Doładuj nocne kursy z poprzedniej paczki (godziny >= 24:00).
+            # Brak poprzedniej paczki = brak danych nocnych (nic ze starej).
             if CACHE_PREV_PATH.exists():
                 log.info("Doładowuję nocne kursy z poprzedniej paczki…")
-                self._merge_overnight_from_prev(conn)
+                # Jedyna noc, w której te wiersze są używane, to ostatnia doba
+                # przed początkiem ważności bieżącej paczki.
+                if start_known:
+                    noc_dnia = feed_start - timedelta(days=1)
+                else:
+                    noc_dnia = date.today() - timedelta(days=1)
+                nocne = self._merge_overnight_from_prev(
+                    conn, noc_dnia, trips, routes, id_to_name)
+                trips          = nocne["trips"]
+                routes         = nocne["routes"]
+                prev_calendar  = nocne["prev_calendar"]
+                prev_cal_dates = nocne["prev_calendar_dates"]
+                stop_names     = nocne["stop_names"]
+                overnight_map  = nocne["overnight_map"]
                 log.info("Nocne kursy doładowane.")
-            else:
-                # Brak poprzedniej paczki — nie zostawiaj danych nocnych ze starej
-                self._overnight_trip_stop_names = {}
-                self.prev_calendar              = {}
-                self.prev_calendar_dates        = {}
-                self._overnight_trip_map        = {}
 
             conn.execute(
                 "CREATE INDEX idx_stop_times_stop_dep ON stop_times(stop_id, departure)")
@@ -336,12 +445,36 @@ class GTFSStatic:
                 "CREATE INDEX idx_stop_times_trip_seq ON stop_times(trip_id, seq)")
             conn.commit()
             conn.close()
+            db_ino = os.stat(DB_TMP_PATH).st_ino
         except Exception:
             conn.close()
             DB_TMP_PATH.unlink(missing_ok=True)
             raise
 
+        # Osierocone pliki boczne starej bazy nie mogą zostać „doczepione”
+        # do nowej (zwłaszcza gorący -journal) — usuwamy je tuż przed podmianą.
+        for suffix in ("-journal", "-wal", "-shm"):
+            Path(str(DB_PATH) + suffix).unlink(missing_ok=True)
         os.replace(DB_TMP_PATH, DB_PATH)
+
+        return _Snapshot(
+            stop_code_to_id=code_to_id,
+            stop_id_to_code=id_to_code,
+            stop_id_to_name=id_to_name,
+            trips=trips,
+            routes=routes,
+            calendar=calendar,
+            calendar_dates=cal_dates,
+            prev_calendar=prev_calendar,
+            prev_calendar_dates=prev_cal_dates,
+            overnight_trip_stop_names=stop_names,
+            overnight_trip_map=overnight_map,
+            feed_start=feed_start,
+            feed_end=feed_end,
+            feed_start_known=start_known,
+            db_path=DB_PATH,
+            db_ino=db_ino,
+        )
 
     def _csv_reader(self, zf: zipfile.ZipFile, filename: str):
         """Otwórz plik CSV z ZIP-a jako DictReader."""
@@ -349,10 +482,12 @@ class GTFSStatic:
             content = f.read().decode("utf-8-sig")  # BOM-safe
             return list(csv.DictReader(io.StringIO(content)))
 
-    def _parse_feed_info(self, zf: zipfile.ZipFile):
+    def _parse_feed_info(self, zf: zipfile.ZipFile) -> tuple:
+        """Zwraca (start, koniec, czy_start_znany)."""
         today = date.today()
         end   = today + timedelta(days=1)
         start = today
+        start_known = False
         if "feed_info.txt" in zf.namelist():
             rows = self._csv_reader(zf, "feed_info.txt")
             if rows:
@@ -362,12 +497,13 @@ class GTFSStatic:
                     end = today + timedelta(days=1)
                 try:
                     start = datetime.strptime(rows[0].get("feed_start_date", ""), "%Y%m%d").date()
+                    start_known = True
                 except ValueError:
                     start = today
-        self._feed_end_date   = end
-        self._feed_start_date = start
+        return start, end, start_known
 
-    def _parse_stops(self, zf: zipfile.ZipFile):
+    def _parse_stops(self, zf: zipfile.ZipFile) -> tuple:
+        """Zwraca (id_to_name, code_to_id, id_to_code)."""
         code_to_id: dict[str, str] = {}
         id_to_code: dict[str, str] = {}
         id_to_name: dict[str, str] = {}
@@ -379,18 +515,15 @@ class GTFSStatic:
             if code:
                 code_to_id[code] = sid
                 id_to_code[sid]  = code
-        # Podmiana referencji dopiero po zbudowaniu kompletnych słowników
-        self.stop_id_to_name = id_to_name
-        self.stop_code_to_id = code_to_id
-        self.stop_id_to_code = id_to_code
+        return id_to_name, code_to_id, id_to_code
 
-    def _parse_routes(self, zf: zipfile.ZipFile):
+    def _parse_routes(self, zf: zipfile.ZipFile) -> dict:
         routes: dict[str, str] = {}
         for row in self._csv_reader(zf, "routes.txt"):
             routes[row["route_id"].strip()] = row["route_short_name"].strip()
-        self.routes = routes
+        return routes
 
-    def _parse_trips(self, zf: zipfile.ZipFile):
+    def _parse_trips(self, zf: zipfile.ZipFile) -> dict:
         trips: dict[str, dict] = {}
         for row in self._csv_reader(zf, "trips.txt"):
             trips[row["trip_id"].strip()] = {
@@ -399,13 +532,12 @@ class GTFSStatic:
                 "headsign":   row.get("trip_headsign", "").strip(),
                 "direction":  row.get("direction_id", "0").strip(),
             }
-        self.trips = trips
+        return trips
 
-    def _parse_calendar(self, zf: zipfile.ZipFile):
+    def _parse_calendar(self, zf: zipfile.ZipFile) -> dict:
         calendar: dict[str, dict] = {}
         if "calendar.txt" not in zf.namelist():
-            self.calendar = calendar
-            return
+            return calendar
         day_names = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]
         for row in self._csv_reader(zf, "calendar.txt"):
             active_days = {
@@ -420,19 +552,18 @@ class GTFSStatic:
             calendar[row["service_id"].strip()] = {
                 "days": active_days, "start": start, "end": end
             }
-        self.calendar = calendar
+        return calendar
 
-    def _parse_calendar_dates(self, zf: zipfile.ZipFile):
+    def _parse_calendar_dates(self, zf: zipfile.ZipFile) -> dict:
         cal_dates: dict[str, dict[str, int]] = {}
         if "calendar_dates.txt" not in zf.namelist():
-            self.calendar_dates = cal_dates
-            return
+            return cal_dates
         for row in self._csv_reader(zf, "calendar_dates.txt"):
             sid  = row["service_id"].strip()
             dt   = row["date"].strip()
             exc  = int(row.get("exception_type", "1").strip())
             cal_dates.setdefault(sid, {})[dt] = exc
-        self.calendar_dates = cal_dates
+        return cal_dates
 
     def _parse_stop_times(self, zf: zipfile.ZipFile, conn: sqlite3.Connection):
         """Strumieniowo wczytaj stop_times.txt i wstaw do SQLite.
@@ -502,41 +633,85 @@ class GTFSStatic:
 
     # ── Zapytania ─────────────────────────────────────────────────────────────
 
-    def is_service_active_prev(self, service_id: str, for_date: Optional[date] = None) -> bool:
-        """Sprawdź aktywność kursu w poprzedniej paczce GTFS."""
-        d   = for_date or date.today()
-        dow = d.weekday()
+    @staticmethod
+    def _service_active(calendar: dict, calendar_dates: dict,
+                        service_id: str, d: date) -> bool:
+        """Czy service_id jest aktywny w dniu d według podanego kalendarza?"""
         date_str = d.strftime("%Y%m%d")
-
-        exc = self.prev_calendar_dates.get(service_id, {}).get(date_str)
-        if exc == 1:
-            return True
-        if exc == 2:
-            return False
-
-        cal = self.prev_calendar.get(service_id)
-        if not cal:
-            return False
-        return cal["start"] <= d <= cal["end"] and dow in cal["days"]
-
-    def is_service_active(self, service_id: str, for_date: Optional[date] = None) -> bool:
-        """Czy dany service_id jest aktywny w podanym dniu?"""
-        d = for_date or date.today()
-        date_str = d.strftime("%Y%m%d")
-        dow = d.weekday()  # 0=pon, 6=nie
 
         # Wyjątki (calendar_dates)
-        exc = self.calendar_dates.get(service_id, {}).get(date_str)
+        exc = calendar_dates.get(service_id, {}).get(date_str)
         if exc == 1:
             return True
         if exc == 2:
             return False
 
         # Główny kalendarz
-        cal = self.calendar.get(service_id)
+        cal = calendar.get(service_id)
         if not cal:
             return False
-        return cal["start"] <= d <= cal["end"] and dow in cal["days"]
+        return cal["start"] <= d <= cal["end"] and d.weekday() in cal["days"]
+
+    def is_service_active_prev(self, service_id: str, for_date: Optional[date] = None) -> bool:
+        """Sprawdź aktywność kursu w poprzedniej paczce GTFS."""
+        snap = self._snap
+        return self._service_active(snap.prev_calendar, snap.prev_calendar_dates,
+                                    service_id, for_date or date.today())
+
+    def is_service_active(self, service_id: str, for_date: Optional[date] = None) -> bool:
+        """Czy dany service_id jest aktywny w podanym dniu?"""
+        snap = self._snap
+        return self._service_active(snap.calendar, snap.calendar_dates,
+                                    service_id, for_date or date.today())
+
+    @staticmethod
+    def _gtfs_offset(gtfs_time: str) -> timedelta:
+        """Czas GTFS (HH:MM[:SS], HH może być >= 24) jako przesunięcie od północy
+        dnia usługi. Rzuca ValueError przy złym formacie."""
+        parts = gtfs_time.split(":")
+        h, m = int(parts[0]), int(parts[1])
+        s = int(parts[2]) if len(parts) > 2 else 0
+        return timedelta(hours=h, minutes=m, seconds=s)
+
+    def _collect_departures(
+        self,
+        conn: sqlite3.Connection,
+        snap: _Snapshot,
+        sql: str,
+        params: tuple,
+        service_day: date,
+        active: Callable[[str], bool],
+        now: datetime,
+        cap: int,
+        until: Optional[datetime] = None,
+    ) -> list:
+        """Przejdź wiersze jednego źródła (dnia usługi) w kolejności czasu GTFS
+        i zwróć do `cap` kandydatów (abs_czas, trip_id, trip, dep, seq, overnight).
+
+        abs_czas = północ dnia usługi + czas GTFS; odrzucamy już odjechane
+        (abs_czas < now) oraz — gdy podano `until` — późniejsze niż granica."""
+        midnight = datetime(service_day.year, service_day.month, service_day.day)
+        found: list = []
+        for trip_id, dep, seq, overnight in conn.execute(sql, params):
+            if not dep:
+                continue
+            trip = snap.trips.get(trip_id)
+            if not trip:
+                continue
+            try:
+                abs_dt = midnight + self._gtfs_offset(dep)
+            except (ValueError, IndexError):
+                continue
+            if abs_dt < now:
+                continue
+            if until is not None and abs_dt > until:
+                break
+            if not active(trip["service_id"]):
+                continue
+            found.append((abs_dt, trip_id, trip, dep, seq, bool(overnight)))
+            if len(found) >= cap:
+                break
+        return found
 
     def get_departures_for_stop(
         self,
@@ -547,162 +722,127 @@ class GTFSStatic:
         """
         Zwróć listę planowych odjazdów dla bollardu (stop_code) od from_time.
         Każdy element: {
-            trip_id, line, direction, scheduled_departure,
-            scheduled_departure_str, vehicle_id (puste bez RT)
+            trip_id, line, direction, scheduled_departure (surowy czas GTFS),
+            scheduled_departure_str (rzeczywista godzina HH:MM), departure_ts
+            (absolutny czas planowego odjazdu, Unix timestamp w lokalnej strefie),
+            seq, vehicle_id (puste bez RT), …
         }
+
+        Kandydaci pochodzą z trzech dób usługi (czas absolutny = północ doby
+        usługi + czas GTFS, a GTFS pozwala na godziny >= 24:00):
+          1. dzisiejsza doba — czas GTFS >= teraz (także wpisy >= 24:00),
+          2. wczorajsza doba — czas GTFS >= teraz + 24 h (kursy po północy);
+             z bieżącej paczki albo, gdy wczoraj jest przed początkiem jej
+             ważności, z wierszy overnight poprzedniej paczki (nigdy z obu),
+          3. jutrzejsza doba — tylko tyle, ile potrzeba do wypełnienia limitu.
+        Wynik: nieodjechane, posortowane po czasie absolutnym, obcięte do limitu.
         """
         self.ensure_loaded()
         now = from_time or datetime.now()
-        now_str = now.strftime("%H:%M:%S")
+        now_s = now.replace(microsecond=0)
         today = now.date()
+        yesterday = today - timedelta(days=1)
+        tomorrow = today + timedelta(days=1)
 
-        stop_id = self.stop_code_to_id.get(stop_code)
-        if not stop_id:
-            log.warning("Nieznany stop_code: %s", stop_code)
-            return []
-
-        results = []
-
-        conn = self._read_conn()
+        snap, conn = self._open_snapshot_conn()
         try:
-            cur = conn.execute(
-                "SELECT trip_id, arrival, departure, seq, overnight "
-                "FROM stop_times WHERE stop_id = ? AND departure >= ? "
-                "ORDER BY departure",
-                (stop_id, now_str),
-            )
-            for trip_id, arrival, dep, seq, overnight in cur:
-                if not dep:
-                    continue
+            stop_id = snap.stop_code_to_id.get(stop_code)
+            if not stop_id:
+                log.warning("Nieznany stop_code: %s", stop_code)
+                return []
 
-                trip = self.trips.get(trip_id)
-                if not trip:
-                    continue
+            def czynna_biezaca(d: date):
+                return lambda sid: self._service_active(
+                    snap.calendar, snap.calendar_dates, sid, d)
 
-                # Kursy nocne (overnight=True) startowały wczoraj
-                is_overnight = bool(overnight)
-                if is_overnight:
-                    continue  # linie nocne bez RT — filtrowane do czasu właściwego rozwiązania
-                check_date = today - timedelta(days=1) if is_overnight else today
+            def czynna_poprzednia(d: date):
+                return lambda sid: self._service_active(
+                    snap.prev_calendar, snap.prev_calendar_dates, sid, d)
 
-                if is_overnight:
-                    active = self.is_service_active_prev(trip["service_id"], check_date)
-                else:
-                    active = self.is_service_active(trip["service_id"], check_date)
+            base_sql = ("SELECT trip_id, departure, seq, overnight FROM stop_times "
+                        "WHERE stop_id = ? AND overnight = ? AND departure >= ? "
+                        "ORDER BY departure")
 
-                if not active:
-                    continue
+            # 1. Dzisiejsza doba usługi (z wpisami >= 24:00 włącznie)
+            kandydaci = self._collect_departures(
+                conn, snap, base_sql, (stop_id, 0, now.strftime("%H:%M:%S")),
+                today, czynna_biezaca(today), now_s, limit)
 
-                # GTFS pozwala na godziny >24:00 dla kursów po północy
-                # Dla overnight używamy wczoraj jako base_date
-                dep_norm, dep_date = self._normalize_time(dep, check_date)
+            # 2. Wczorajsza doba usługi — kursy po północy (czas GTFS >= teraz + 24 h)
+            prog_wczoraj = f"{now.hour + 24:02d}:{now.strftime('%M:%S')}"
+            wczoraj_z_poprzedniej = (snap.feed_start_known
+                                     and snap.feed_start is not None
+                                     and yesterday < snap.feed_start)
+            if wczoraj_z_poprzedniej:
+                kandydaci += self._collect_departures(
+                    conn, snap, base_sql, (stop_id, 1, prog_wczoraj),
+                    yesterday, czynna_poprzednia(yesterday), now_s, limit)
+            else:
+                kandydaci += self._collect_departures(
+                    conn, snap, base_sql, (stop_id, 0, prog_wczoraj),
+                    yesterday, czynna_biezaca(yesterday), now_s, limit)
+            kandydaci.sort(key=lambda c: c[0])
 
-                # Odrzuć kursy które już minęły
-                if dep_date == today and dep_norm < now_str:
-                    continue
-                if dep_date < today:
-                    continue
-
-                line = self.routes.get(trip["route_id"], "?")
-                # Dla overnight oblicz rzeczywistą godzinę (np. 26:33 → 02:33)
-                sched_display = dep_norm[:5] if is_overnight else dep[:5]
-                results.append({
-                    "trip_id":                trip_id,
-                    "line":                   line,
-                    "direction":              trip["headsign"],
-                    "scheduled_departure":    dep,
-                    "scheduled_departure_str": sched_display,
-                    "seq":                    seq,
-                    "vehicle_id":             "",
-                    "vehicle_info":           {},
-                    "delay_seconds":          None,
-                    "realtime":               False,
-                    "overnight":              is_overnight,  # True/False dla wszystkich
-                })
-
-                if len(results) >= limit * 10:  # bezpieczny limit górny
-                    break
+            # 3. Jutrzejsza doba usługi (czas GTFS < 24:00) — tylko gdy któryś
+            # jej odjazd może się zmieścić w pierwszych `limit` wynikach.
+            granica = kandydaci[limit - 1][0] if len(kandydaci) >= limit else None
+            pocz_jutra = datetime(tomorrow.year, tomorrow.month, tomorrow.day)
+            if granica is None or granica > pocz_jutra:
+                kandydaci += self._collect_departures(
+                    conn, snap,
+                    "SELECT trip_id, departure, seq, overnight FROM stop_times "
+                    "WHERE stop_id = ? AND overnight = 0 AND departure < '24:00:00' "
+                    "ORDER BY departure",
+                    (stop_id,), tomorrow, czynna_biezaca(tomorrow), now_s,
+                    limit, until=granica)
+                kandydaci.sort(key=lambda c: c[0])
         finally:
             conn.close()
 
-        # Sortuj po rzeczywistej godzinie odjazdu
-        # Nocne (26:33 → 02:33 następnego dnia) muszą być przed kursami rannymi (06:00)
-        # Używamy dep_norm który już jest po przeliczeniu >24h
-        def sort_key(r):
-            # Użyj scheduled_departure_str który już zawiera przeliczoną godzinę
-            t = r["scheduled_departure_str"]
-            try:
-                h, m = int(t[:2]), int(t[3:5])
-                # Godziny nocne (00-05) traktuj jako < godziny dzienne (06+)
-                # ale tylko dla kursów overnight
-                if r.get("overnight") and h < 6:
-                    return h * 60 + m  # np. 02:33 → 153
-                return h * 60 + m
-            except Exception:
-                return 9999
+        results = []
+        for abs_dt, trip_id, trip, dep, seq, overnight in kandydaci[:limit]:
+            results.append({
+                "trip_id":                trip_id,
+                "line":                   snap.routes.get(trip["route_id"], "?"),
+                "direction":              trip["headsign"],
+                "scheduled_departure":    dep,
+                "scheduled_departure_str": abs_dt.strftime("%H:%M"),
+                "departure_ts":           abs_dt.timestamp(),
+                "seq":                    seq,
+                "vehicle_id":             "",
+                "vehicle_info":           {},
+                "delay_seconds":          None,
+                "realtime":               False,
+                # True tylko dla wierszy z poprzedniej paczki (prefiks prev_) —
+                # na tym polega mapowanie id w gtfs_rt.enrich_departures
+                "overnight":              overnight,
+            })
+        return results
 
-        results.sort(key=sort_key)
-
-        # Teraz odetnij do limitu
-        return results[:limit]
-
-    def _merge_overnight_from_prev(self, conn: sqlite3.Connection):
+    def _merge_overnight_from_prev(
+        self,
+        conn: sqlite3.Connection,
+        noc_dnia: date,
+        cur_trips: dict,
+        cur_routes: dict,
+        stop_id_to_name: dict,
+    ) -> dict:
         """
-        Z poprzedniej paczki GTFS załaduj tylko kursy nocne (departure >= 24:00).
-        Dodaj je do istniejących stop_times (SQLite), trips i routes.
+        Z poprzedniej paczki GTFS załaduj tylko kursy nocne (departure >= 24:00)
+        aktywne w dobie `noc_dnia`. Dodaje je do stop_times (SQLite, overnight=1,
+        trip_id z prefiksem prev_). Nic w self nie jest modyfikowane — zwraca
+        słownik z kopiami trips/routes powiększonymi o kursy nocne oraz danymi
+        kalendarza i mapowań poprzedniej paczki.
         """
         with zipfile.ZipFile(CACHE_PREV_PATH) as zf:
-            # Trips z poprzedniej paczki
-            prev_trips = {}
-            for row in self._csv_reader(zf, "trips.txt"):
-                prev_trips[row["trip_id"].strip()] = {
-                    "route_id":   row["route_id"].strip(),
-                    "service_id": row["service_id"].strip(),
-                    "headsign":   row.get("trip_headsign", "").strip(),
-                    "direction":  row.get("direction_id", "0").strip(),
-                }
+            prev_trips = self._parse_trips(zf)
+            prev_routes = self._parse_routes(zf)
+            prev_calendar = self._parse_calendar(zf)
+            prev_cal_dates = self._parse_calendar_dates(zf)
 
-            # Routes z poprzedniej paczki
-            prev_routes = {}
-            for row in self._csv_reader(zf, "routes.txt"):
-                prev_routes[row["route_id"].strip()] = row["route_short_name"].strip()
-
-            # Calendar z poprzedniej paczki
-            prev_calendar = {}
-            if "calendar.txt" in zf.namelist():
-                day_names = ["monday","tuesday","wednesday","thursday",
-                             "friday","saturday","sunday"]
-                for row in self._csv_reader(zf, "calendar.txt"):
-                    active_days = {
-                        i for i, d in enumerate(day_names)
-                        if row.get(d, "0").strip() == "1"
-                    }
-                    try:
-                        start = datetime.strptime(
-                            row["start_date"].strip(), "%Y%m%d").date()
-                        end   = datetime.strptime(
-                            row["end_date"].strip(),   "%Y%m%d").date()
-                    except ValueError:
-                        continue
-                    prev_calendar[row["service_id"].strip()] = {
-                        "days": active_days, "start": start, "end": end
-                    }
-
-            # Calendar dates z poprzedniej paczki
-            prev_cal_dates: dict[str, dict[str, int]] = {}
-            if "calendar_dates.txt" in zf.namelist():
-                for row in self._csv_reader(zf, "calendar_dates.txt"):
-                    sid = row["service_id"].strip()
-                    dt  = row["date"].strip()
-                    exc = int(row.get("exception_type", "1").strip())
-                    prev_cal_dates.setdefault(sid, {})[dt] = exc
-
-            # Wczoraj = dzień dla którego szukamy nocnych
-            yesterday = date.today() - timedelta(days=1)
-
-            # Kopie robocze współdzielonych słowników — podmieniane na końcu
-            new_trips        = dict(self.trips)
-            new_routes       = dict(self.routes)
+            # Kopie robocze słowników bieżącej paczki
+            new_trips        = dict(cur_trips)
+            new_routes       = dict(cur_routes)
             new_stop_names: dict[str, dict] = {}
             new_overnight_map: dict[str, str] = {}
 
@@ -713,13 +853,13 @@ class GTFSStatic:
             current_index: dict[tuple, str] = {}
             cur = conn.execute(
                 "SELECT stop_id, departure, trip_id FROM stop_times "
-                "WHERE departure >= '24:00:00'"
+                "WHERE departure >= '24:00:00' AND overnight = 0"
             )
             for sid2, dep2, trip_id2 in cur:
-                ct = self.trips.get(trip_id2)
+                ct = cur_trips.get(trip_id2)
                 if not ct:
                     continue
-                line2 = self.routes.get(ct["route_id"], "")
+                line2 = cur_routes.get(ct["route_id"], "")
                 try:
                     h2 = int(dep2.split(":")[0])
                 except (ValueError, IndexError):
@@ -730,6 +870,7 @@ class GTFSStatic:
             added = 0
             batch: list[tuple] = []
             BATCH_SIZE = 2000
+            date_str = noc_dnia.strftime("%Y%m%d")
 
             with zf.open("stop_times.txt") as raw:
                 text = io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")
@@ -748,11 +889,8 @@ class GTFSStatic:
                     if not trip:
                         continue
 
-                    # Sprawdź czy kurs był aktywny wczoraj
+                    # Sprawdź czy kurs jest aktywny w dobie noc_dnia
                     service_id = trip["service_id"]
-                    date_str   = yesterday.strftime("%Y%m%d")
-                    dow        = yesterday.weekday()
-
                     exc = prev_cal_dates.get(service_id, {}).get(date_str)
                     if exc == 2:
                         continue
@@ -760,11 +898,11 @@ class GTFSStatic:
                         cal = prev_calendar.get(service_id)
                         if not cal:
                             continue
-                        if not (cal["start"] <= yesterday <= cal["end"]
-                                and dow in cal["days"]):
+                        if not (cal["start"] <= noc_dnia <= cal["end"]
+                                and noc_dnia.weekday() in cal["days"]):
                             continue
 
-                    # Dodaj trip i route do głównych słowników (z prefiksem prev_)
+                    # Dodaj trip i route do słowników (z prefiksem prev_)
                     prefixed_trip_id = f"prev_{trip_id}"
                     if prefixed_trip_id not in new_trips:
                         new_trips[prefixed_trip_id] = trip
@@ -794,7 +932,7 @@ class GTFSStatic:
 
                     # Populuj fallback pod oryginalnym trip_id (bez prev_) —
                     # enrich_departures w gtfs_rt.py szuka po rt_trip_id = stripped trip_id
-                    stop_name = self.stop_id_to_name.get(sid, "")
+                    stop_name = stop_id_to_name.get(sid, "")
                     if stop_name:
                         new_stop_names.setdefault(trip_id, {})[seq_val] = stop_name
 
@@ -815,31 +953,25 @@ class GTFSStatic:
                         batch,
                     )
 
-        # Publikacja dopiero po zakończeniu budowy
-        self.prev_calendar              = prev_calendar
-        self.prev_calendar_dates        = prev_cal_dates
-        self.trips                      = new_trips
-        self.routes                     = new_routes
-        self._overnight_trip_stop_names = new_stop_names
-        self._overnight_trip_map        = new_overnight_map
-
         log.info("Dodano %d nocnych wpisów stop_times, zmapowano %d trip_idów do bieżącej paczki",
                  added, len(new_overnight_map))
-
-    def _normalize_time(self, gtfs_time: str, base_date: date) -> tuple:
-        """Obsługa godzin >24:00 (kursy po północy)."""
-        parts = gtfs_time.split(":")
-        h, m, s = int(parts[0]), int(parts[1]), int(parts[2]) if len(parts) > 2 else 0
-        if h >= 24:
-            return f"{h-24:02d}:{m:02d}:{s:02d}", base_date + timedelta(days=1)
-        return f"{h:02d}:{m:02d}:{s:02d}", base_date
+        return {
+            "trips":               new_trips,
+            "routes":              new_routes,
+            "prev_calendar":       prev_calendar,
+            "prev_calendar_dates": prev_cal_dates,
+            "stop_names":          new_stop_names,
+            "overnight_map":       new_overnight_map,
+        }
 
     def get_vehicle_info(self, vehicle_id: str) -> dict:
         return self.vehicles.get(vehicle_id, {})
 
     def get_stop_name_at_seq(self, trip_id: str, seq: int) -> str:
         """Zwróć nazwę przystanku dla danego kursu i sekwencji."""
-        conn = self._read_conn()
+        if self._snap.db_path is None:
+            return ""
+        snap, conn = self._open_snapshot_conn()
         try:
             row = conn.execute(
                 "SELECT stop_id FROM stop_times WHERE trip_id = ? AND seq <= ? "
@@ -853,14 +985,14 @@ class GTFSStatic:
                     (trip_id,),
                 ).fetchone()
             if row is not None:
-                return self.stop_id_to_name.get(row[0], "")
+                return snap.stop_id_to_name.get(row[0], "")
         finally:
             conn.close()
 
         # Trip_id nieznane SQL-owi (np. prefiksowany prev_ kurs nocny, którego
         # trip_stop_names żyje tylko w RAM pod nieprefiksowanym id) —
         # dokładnie ten sam algorytm co dawniej na self.trip_stop_names.
-        stops = self._overnight_trip_stop_names.get(trip_id, {})
+        stops = snap.overnight_trip_stop_names.get(trip_id, {})
         if not stops:
             return ""
         if seq in stops:
@@ -876,11 +1008,12 @@ class GTFSStatic:
         Zwraca listę unikalnych nazw przystanków.
         """
         self.ensure_loaded()
+        snap = self._snap
         pattern_lower = pattern.lower()
         seen = set()
         results = []
-        for code, sid in self.stop_code_to_id.items():
-            name = self.stop_id_to_name.get(sid, "")
+        for code, sid in snap.stop_code_to_id.items():
+            name = snap.stop_id_to_name.get(sid, "")
             if pattern_lower in name.lower() and name not in seen:
                 seen.add(name)
                 results.append({"name": name})
@@ -893,10 +1026,10 @@ class GTFSStatic:
         """
         self.ensure_loaded()
         results = []
-        conn = self._read_conn()
+        snap, conn = self._open_snapshot_conn()
         try:
-            for code, sid in self.stop_code_to_id.items():
-                name = self.stop_id_to_name.get(sid, "")
+            for code, sid in snap.stop_code_to_id.items():
+                name = snap.stop_id_to_name.get(sid, "")
                 if name != stop_name:
                     continue
 
@@ -912,13 +1045,13 @@ class GTFSStatic:
                 line_directions: dict[str, set] = {}
                 all_dirs: dict[str, int] = {}
                 for trip_id in trip_ids:
-                    trip = self.trips.get(trip_id)
+                    trip = snap.trips.get(trip_id)
                     if not trip:
                         continue
                     headsign = trip["headsign"]
                     if headsign:
                         all_dirs[headsign] = all_dirs.get(headsign, 0) + 1
-                    line = self.routes.get(trip["route_id"], "")
+                    line = snap.routes.get(trip["route_id"], "")
                     if not line:
                         continue
                     if headsign:

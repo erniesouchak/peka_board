@@ -15,3 +15,4 @@ sports_cache.json
 # pliki tymczasowe zapisu atomowego / pobierania (zostają tylko po przerwanym zapisie)
 *.tmp
 *.part
+.pytest_cache/

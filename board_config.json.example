@@ -1,5 +1,6 @@
 {
   "config_password": "zmien_to_haslo",
+  "kiosk_ips": [],
   "photos": {
     "source":              "local_folder",
     "photo_interval_min":  5,

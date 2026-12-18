@@ -23,6 +23,8 @@ from typing import Optional
 
 import requests
 
+from fetchcache import FetchCache
+
 log = logging.getLogger(__name__)
 
 PEKA_VM_URL  = "https://www.peka.poznan.pl/vm/method.vm"
@@ -51,10 +53,10 @@ def _minutes_until(time_str: str) -> Optional[float]:
 
 class PekaVM:
     def __init__(self):
-        # symbol → (timestamp, list[dict])
-        self._cache: dict[str, tuple[float, list]] = {}
-        # symbol → czas ostatniej nieudanej próby
-        self._fail_ts: dict[str, float] = {}
+        # symbol → pamięć podręczna bolardu (TTL, przerwa po błędzie, czas sukcesu)
+        self._caches: dict[str, FetchCache] = {}
+        # symbol → kiedy ostatnio ktoś o niego pytał (do last_success_ts)
+        self._requested: dict[str, float] = {}
         self._last_error: Optional[str] = None
         self._last_update: float = 0.0
 
@@ -95,30 +97,29 @@ class PekaVM:
             })
         return result
 
+    def _load_times(self, symbol: str) -> list[dict]:
+        """Pobierz bolard i zapisz status ostatniego pobrania (dla FetchCache)."""
+        times = self._fetch_times(symbol)
+        self._last_error  = None
+        self._last_update = time.time()
+        log.debug("VM %s: %d pojazdów RT", symbol, len(times))
+        return times
+
+    def _on_error(self, symbol: str, e: Exception) -> None:
+        self._last_error = str(e)
+        log.warning("Błąd VM dla %s: %s", symbol, e)
+
     def get_times(self, symbol: str) -> list[dict]:
         """Zwróć (z cache) listę pojazdów RT dla bolardu."""
-        now    = time.time()
-        cached = self._cache.get(symbol)
-        if cached and (now - cached[0]) < CACHE_TTL:
-            return cached[1]
-
-        stale = cached[1] if cached and (now - cached[0]) < STALE_MAX else []
-        if now - self._fail_ts.get(symbol, 0.0) < RETRY_AFTER_FAIL:
-            return stale
-
-        try:
-            times = self._fetch_times(symbol)
-            self._cache[symbol] = (now, times)
-            self._fail_ts.pop(symbol, None)
-            self._last_error  = None
-            self._last_update = now
-            log.debug("VM %s: %d pojazdów RT", symbol, len(times))
+        self._requested[symbol] = time.time()
+        cache = self._caches.setdefault(symbol, FetchCache(CACHE_TTL, RETRY_AFTER_FAIL))
+        times = cache.get(lambda: self._load_times(symbol),
+                          on_error=lambda e: self._on_error(symbol, e))
+        # Po błędzie (lub w przerwie) zostają stare dane, ale tylko do STALE_MAX
+        ts = cache.last_success_ts
+        if ts is not None and time.time() - ts < STALE_MAX:
             return times
-        except Exception as e:
-            self._last_error = str(e)
-            log.warning("Błąd VM dla %s: %s", symbol, e)
-            self._fail_ts[symbol] = now
-            return stale
+        return []
 
     # ── Wzbogacanie odjazdów ──────────────────────────────────────────────────
 
@@ -138,7 +139,12 @@ class PekaVM:
             if not line or not sched_str:
                 continue
 
-            min_until = _minutes_until(sched_str)
+            # Bezwzględny czas odjazdu (gtfs_static) jest pewniejszy niż sama godzina
+            dep_ts = dep.get("departure_ts")
+            if dep_ts is not None:
+                min_until = (dep_ts - time.time()) / 60
+            else:
+                min_until = _minutes_until(sched_str)
             if min_until is None or min_until < -1:
                 continue
 
@@ -162,6 +168,22 @@ class PekaVM:
     @property
     def error(self) -> Optional[str]:
         return self._last_error
+
+    @property
+    def last_success_ts(self) -> Optional[float]:
+        """Kiedy (Unix, s) ostatnio udało się pobrać dane bolardu — najstarsze
+        spośród bolardów używanych w ostatnich STALE_MAX sekund, które mają dane.
+
+        To „jak stare mogą być pokazywane dane VM”. Bolardy, o które nikt już nie
+        pyta (zmiana tablicy), nie zawyżają wieku. Dane tylko w pamięci, po
+        restarcie None do pierwszego pobrania."""
+        now = time.time()
+        stamps = [
+            c.last_success_ts for sym, c in self._caches.items()
+            if c.last_success_ts is not None
+            and now - self._requested.get(sym, 0.0) < STALE_MAX
+        ]
+        return min(stamps) if stamps else None
 
     @property
     def last_update(self) -> str:

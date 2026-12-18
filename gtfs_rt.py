@@ -10,12 +10,13 @@ vehicle.label (np. 610/2) = linia/brygada (do wyświetlania)
 """
 
 import logging
-import threading
 import time
 from datetime import datetime
 from typing import Optional
 import requests
 from google.transit import gtfs_realtime_pb2
+
+from fetchcache import FetchCache
 
 log = logging.getLogger(__name__)
 
@@ -36,40 +37,22 @@ class GTFSRealtime:
         # trip_id → [(stop_sequence, delay_seconds), ...] posortowane rosnąco
         self._trip_delays: dict[str, list[tuple[int, int]]] = {}
 
-        self._last_fetch: float = 0.0
-        self._fetch_error: Optional[str] = None
-        self._last_attempt: float = 0.0   # ostatnia nieudana próba pobrania
-        self._lock = threading.Lock()
+        self._cache = FetchCache(CACHE_TTL, RETRY_AFTER_FAIL)
 
     # ── Odświeżanie ───────────────────────────────────────────────────────────
 
     def refresh_if_stale(self):
-        def _skip() -> bool:
-            now = time.time()
-            return (now - self._last_fetch < CACHE_TTL
-                    or now - self._last_attempt < RETRY_AFTER_FAIL)
+        # Wzorzec TTL / przerwa po błędzie / jedno pobranie naraz: FetchCache
+        self._cache.get(self._fetch_all, on_error=self._on_fetch_error)
 
-        if _skip():
-            return
-        # Inny wątek już odświeża — nie czekaj, użyj aktualnych danych
-        if not self._lock.acquire(blocking=False):
-            return
-        try:
-            if _skip():
-                return
-            try:
-                self._fetch_vehicle_positions()
-                self._fetch_trip_updates()
-                self._last_fetch = time.time()
-                self._last_attempt = 0.0
-                self._fetch_error = None
-                log.debug("GTFS-RT odświeżony o %s", datetime.now().strftime("%H:%M:%S"))
-            except Exception as e:
-                self._last_attempt = time.time()
-                self._fetch_error = str(e)
-                log.warning("Błąd GTFS-RT: %s", e)
-        finally:
-            self._lock.release()
+    def _fetch_all(self):
+        self._fetch_vehicle_positions()
+        self._fetch_trip_updates()
+        log.debug("GTFS-RT odświeżony o %s", datetime.now().strftime("%H:%M:%S"))
+
+    @staticmethod
+    def _on_fetch_error(e: Exception):
+        log.warning("Błąd GTFS-RT: %s", e)
 
     def _fetch_pb(self, url: str) -> gtfs_realtime_pb2.FeedMessage:
         r = requests.get(url, timeout=15)
@@ -223,11 +206,20 @@ class GTFSRealtime:
         return departures
 
     @property
+    def last_success_ts(self) -> Optional[float]:
+        """Kiedy (Unix, s) ostatnio udało się pobrać feed GTFS-RT; None gdy nigdy.
+
+        Dane trzymane są tylko w pamięci (bez pliku cache), więc po restarcie
+        zaczyna od None."""
+        return self._cache.last_success_ts
+
+    @property
     def last_update(self) -> str:
-        if self._last_fetch == 0:
+        ts = self._cache.last_success_ts
+        if not ts:
             return "—"
-        return datetime.fromtimestamp(self._last_fetch).strftime("%H:%M:%S")
+        return datetime.fromtimestamp(ts).strftime("%H:%M:%S")
 
     @property
     def error(self) -> Optional[str]:
-        return self._fetch_error
+        return self._cache.last_error

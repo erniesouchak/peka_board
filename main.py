@@ -4,10 +4,12 @@ main.py – FastAPI backend tablicy PEKA
 """
 
 import asyncio
+import ipaddress
 import json
 import logging
 import os
 import re
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, date
 from pathlib import Path
@@ -25,7 +27,7 @@ from gtfs_static import GTFSStatic
 from gtfs_rt import GTFSRealtime
 from peka_vm import PekaVM
 from waste_schedule import WasteSchedule
-from photos import PhotoManager, IMAGE_EXTS
+from photos import PhotoManager, PhotoPathError
 from weather import Weather, DEFAULT_LAT, DEFAULT_LON
 from fsutil import write_text_atomic
 from calendar_ical import CalendarICal
@@ -39,17 +41,33 @@ BOARDS_PATH       = Path("boards.json")
 MAX_DEPARTURES_PER_STOP = 20
 MAX_BOARDS        = 3
 
+# Domyślne godziny trybu ciemnego (jedno źródło prawdy; settings page bierze je z /api/board-settings)
+DEFAULT_THEME = {"dark_from": 21, "dark_until": 7}
+
+
+def _theme_hours(cfg: dict) -> dict:
+    """Godziny trybu ciemnego z konfiguracji; brakujące lub błędne klucze → DEFAULT_THEME."""
+    t = cfg.get("theme") if isinstance(cfg, dict) else None
+    if not isinstance(t, dict):
+        t = {}
+    hours = dict(DEFAULT_THEME)
+    for key in DEFAULT_THEME:
+        try:
+            hours[key] = int(t[key])
+        except (KeyError, TypeError, ValueError):
+            pass
+    return hours
+
 
 def _initial_theme() -> str:
-    dark_from, dark_until = 21, 7
+    cfg: dict = {}
     if BOARD_CONFIG_PATH.exists():
         try:
             cfg = json.loads(BOARD_CONFIG_PATH.read_text(encoding="utf-8"))
-            t = cfg.get("theme", {})
-            dark_from = int(t.get("dark_from", 21))
-            dark_until = int(t.get("dark_until", 7))
         except Exception:
             pass
+    hours = _theme_hours(cfg)
+    dark_from, dark_until = hours["dark_from"], hours["dark_until"]
     h = datetime.now().hour
     if dark_from > dark_until:      # okres ciemny przechodzi przez północ
         dark = h >= dark_from or h < dark_until
@@ -66,6 +84,7 @@ _theme_subscribers: list[asyncio.Queue] = []
 _board_subscribers: list[asyncio.Queue] = []
 
 _http_security = HTTPBasic()
+_http_security_opt = HTTPBasic(auto_error=False)
 
 gtfs_static    = GTFSStatic()
 gtfs_rt        = GTFSRealtime()
@@ -122,6 +141,102 @@ def verify_auth(credentials: HTTPBasicCredentials = Depends(_http_security)):
     return credentials
 
 
+# ── Adresy kiosku (kiosk_ips) ───────────────────────────────────────────────────
+# Opcjonalne ograniczenie czterech endpointów bez hasła (/light, /dark, /set-theme,
+# POST /api/active-board) do adresów kiosku. Brak ustawienia lub pusta lista = bez ograniczenia.
+# Rozpoznajemy WYŁĄCZNIE request.client.host; X-Forwarded-For i podobne nagłówki są celowo
+# ignorowane (można je podrobić). Za reverse proxy każdy klient wygląda jak proxy — to znane
+# ograniczenie, nie jest tu rozwiązywane.
+
+# Sparsowane sieci z board_config.json; None = brak ograniczenia. Odświeżane przez _load_kiosk_ips()
+# przy starcie i po każdym zapisie ustawień (POST /api/board-settings).
+_kiosk_networks: Optional[list] = None
+
+
+def _parse_kiosk_ips(raw) -> tuple[list, list]:
+    """Zamień listę napisów (adres lub CIDR) na sieci; zwróć (sieci, błędne_wpisy)."""
+    networks, bad = [], []
+    for entry in raw:
+        try:
+            if not isinstance(entry, str):
+                raise ValueError("oczekiwano napisu")
+            networks.append(ipaddress.ip_network(entry.strip(), strict=False))
+        except ValueError:
+            bad.append(entry)
+    return networks, bad
+
+
+def _load_kiosk_ips() -> None:
+    """Wczytaj kiosk_ips z board_config.json do cache; błędne wpisy pomiń z ostrzeżeniem."""
+    global _kiosk_networks
+    _kiosk_networks = None
+    if not BOARD_CONFIG_PATH.exists():
+        return
+    try:
+        cfg = json.loads(BOARD_CONFIG_PATH.read_text(encoding="utf-8"))
+    except Exception as e:
+        log.warning("kiosk_ips: nie można odczytać board_config.json (%s) — bez ograniczenia", e)
+        return
+    raw = cfg.get("kiosk_ips") if isinstance(cfg, dict) else None
+    if raw is None or raw == []:
+        return
+    if not isinstance(raw, list):
+        log.warning("kiosk_ips: oczekiwano listy, jest %s — ustawienie ignorowane, bez ograniczenia",
+                    type(raw).__name__)
+        return
+    networks, bad = _parse_kiosk_ips(raw)
+    for entry in bad:
+        log.warning("kiosk_ips: pomijam nieprawidłowy wpis %r", entry)
+    if not networks:
+        log.warning("kiosk_ips: brak poprawnych wpisów — ustawienie ignorowane, bez ograniczenia")
+        return
+    _kiosk_networks = networks
+
+
+def _credentials_ok(credentials: Optional[HTTPBasicCredentials]) -> bool:
+    """Czy dane Basic auth są poprawne (te same co w verify_auth); bez wyjątków."""
+    if credentials is None:
+        return False
+    try:
+        correct_password = _get_config_password()
+    except ConfigCorruptError:
+        return False
+    return (
+        secrets.compare_digest(credentials.username.encode(), b"peka")
+        and secrets.compare_digest(credentials.password.encode(), correct_password.encode())
+    )
+
+
+def _kiosk_allowed(request: Request, credentials: Optional[HTTPBasicCredentials]) -> bool:
+    """Brak ograniczenia, adres kiosku / loopback albo poprawne hasło."""
+    if _kiosk_networks is None:
+        return True
+    try:
+        addr = ipaddress.ip_address(request.client.host if request.client else "")
+        # Serwer nasłuchujący na IPv6 widzi klientów IPv4 jako ::ffff:a.b.c.d
+        mapped = getattr(addr, "ipv4_mapped", None)
+        if mapped is not None:
+            addr = mapped
+        if addr.is_loopback or any(addr in net for net in _kiosk_networks):
+            return True
+    except ValueError:
+        pass  # np. host testowy / gniazdo unix — nie jest adresem kiosku
+    return _credentials_ok(credentials)
+
+
+def require_kiosk_get(request: Request, credentials=Depends(_http_security_opt)):
+    """Dependency dla GET /light, /dark, /set-theme: 401 + WWW-Authenticate (okno hasła w przeglądarce)."""
+    if not _kiosk_allowed(request, credentials):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Dostęp tylko z adresu kiosku lub po podaniu hasła",
+            headers={"WWW-Authenticate": 'Basic realm="PEKA Board Config"'},
+        )
+
+
+_load_kiosk_ips()
+
+
 # ── Tablice ─────────────────────────────────────────────────────────────────────
 
 def _default_boards() -> dict:
@@ -142,6 +257,30 @@ def load_boards() -> dict:
 
 def save_boards(data: dict):
     write_text_atomic(BOARDS_PATH, json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+# Aktywna tablica żyje tylko w pamięci (przełączanie z keypada nie zapisuje nic na kartę SD).
+# `active` w boards.json to tablica domyślna — wartość początkowa po starcie.
+_active_board: int = 0
+
+
+def _clamp_active(value, n: int) -> int:
+    """Zawęź indeks tablicy do 0..n-1 (n == 0 → 0); wartość nieliczbowa → 0."""
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        value = 0
+    return max(0, min(value, n - 1)) if n > 0 else 0
+
+
+def _load_active_board():
+    """Ustaw aktywną tablicę na domyślną z boards.json."""
+    global _active_board
+    data = load_boards()
+    _active_board = _clamp_active(data.get("active", 0), len(data["boards"]))
+
+
+_load_active_board()
 
 
 async def _broadcast_boards(event: dict):
@@ -254,7 +393,7 @@ async def dashboard(request: Request):
     })
 
 
-@app.get("/light")
+@app.get("/light", dependencies=[Depends(require_kiosk_get)])
 async def dashboard_light():
     global _current_theme
     _current_theme = "light"
@@ -263,7 +402,7 @@ async def dashboard_light():
     return RedirectResponse("/", status_code=302)
 
 
-@app.get("/dark")
+@app.get("/dark", dependencies=[Depends(require_kiosk_get)])
 async def dashboard_dark():
     global _current_theme
     _current_theme = "dark"
@@ -272,7 +411,7 @@ async def dashboard_dark():
     return RedirectResponse("/", status_code=302)
 
 
-@app.get("/set-theme")
+@app.get("/set-theme", dependencies=[Depends(require_kiosk_get)])
 async def set_theme(theme: str = "dark"):
     global _current_theme
     if theme not in ("dark", "light"):
@@ -311,8 +450,12 @@ async def config_page(request: Request, _auth=Depends(verify_auth)):
 
 @app.get("/api/boards")
 async def api_get_boards():
-    """Pełna konfiguracja tablic (edytor + viewer)."""
-    return load_boards()
+    """Pełna konfiguracja tablic (edytor + viewer); `active` = bieżąca tablica z pamięci."""
+    data = load_boards()
+    n = len(data["boards"])
+    data["default_active"] = _clamp_active(data.get("active", 0), n)  # tablica domyślna z pliku
+    data["active"]         = _clamp_active(_active_board, n)
+    return data
 
 
 @app.post("/api/boards")
@@ -321,11 +464,19 @@ async def api_save_boards(request: Request, _auth=Depends(verify_auth)):
     data = await request.json()
     if not isinstance(data, dict) or not isinstance(data.get("boards"), list):
         return JSONResponse({"error": "Oczekiwano obiektu z listą 'boards'"}, status_code=400)
+    global _active_board
     boards = data["boards"][:MAX_BOARDS]
-    active = int(data.get("active", 0))
-    active = max(0, min(active, len(boards) - 1)) if boards else 0
+    n = len(boards)
+    # Do pliku trafia tablica domyślna: jawne `default_active` albo dotychczasowa z pliku.
+    # Pole `active` z edytora (zakładka, którą akurat edytowano) jest ignorowane —
+    # nie nadpisuje ani domyślnej, ani tablicy aktualnie wyświetlanej na kiosku.
+    try:
+        default = (int(data["default_active"]) if "default_active" in data
+                   else int(load_boards().get("active", 0)))
+    except (TypeError, ValueError):
+        return JSONResponse({"error": "'default_active' musi być liczbą całkowitą"}, status_code=400)
     cfg = {
-        "active": active,
+        "active": _clamp_active(default, n),
         "boards": boards,
     }
     try:
@@ -333,35 +484,37 @@ async def api_save_boards(request: Request, _auth=Depends(verify_auth)):
     except OSError as e:
         log.error("Błąd zapisu boards.json: %s", e)
         return JSONResponse({"error": f"Nie można zapisać pliku: {e}"}, status_code=500)
+    _active_board = active = _clamp_active(_active_board, n)  # usunięcie tablic może wyprowadzić poza zakres
     await _broadcast_boards({"type": "reload", "active": active})
-    return {"ok": True, "count": len(boards), "active": active}
+    return {"ok": True, "count": n, "active": active}
 
 
 @app.get("/api/active-board")
 async def api_get_active_board():
-    return {"active": load_boards().get("active", 0)}
+    n = len(load_boards()["boards"])
+    return {"active": _clamp_active(_active_board, n)}
 
 
 @app.post("/api/active-board")
-async def api_set_active_board(request: Request):
+async def api_set_active_board(request: Request, credentials=Depends(_http_security_opt)):
     """Ustaw aktywną tablicę. Body: {"index": N} lub {"delta": +1/-1}.
 
-    Bez auth — żeby keypad / timer / zdalne wywołania były proste w sieci lokalnej.
+    Bez hasła, o ile nie ustawiono kiosk_ips (wtedy tylko adresy kiosku lub poprawne Basic auth).
     """
+    # 403 bez WWW-Authenticate: wołane ze skryptu strony — obcy widz nie dostaje okna hasła
+    if not _kiosk_allowed(request, credentials):
+        return JSONResponse({"error": "Zmiana tablicy tylko z adresu kiosku"}, status_code=403)
     try:
         data = await request.json()
     except Exception:
         data = None
     if not isinstance(data, dict):
         return JSONResponse({"error": "Oczekiwano obiektu JSON"}, status_code=400)
-    cfg = load_boards()
-    n = len(cfg.get("boards", []))
+    global _active_board
+    n = len(load_boards()["boards"])
     if n == 0:
         return JSONResponse({"error": "Brak skonfigurowanych tablic"}, status_code=409)
-    try:
-        cur = int(cfg.get("active", 0))
-    except (TypeError, ValueError):
-        cur = 0
+    cur = _clamp_active(_active_board, n)
     try:
         if "index" in data:
             new = int(data["index"])
@@ -373,13 +526,8 @@ async def api_set_active_board(request: Request):
         return JSONResponse({"error": "'index' / 'delta' musi być liczbą całkowitą"}, status_code=400)
     new = new % n  # zawijanie (next/prev działa w pętli)
     if new == cur:
-        return {"ok": True, "active": new}  # bez zapisu na kartę SD i bez broadcastu
-    cfg["active"] = new
-    try:
-        save_boards(cfg)
-    except OSError as e:
-        log.error("Błąd zapisu boards.json: %s", e)
-        return JSONResponse({"error": f"Nie można zapisać pliku: {e}"}, status_code=500)
+        return {"ok": True, "active": new}  # bez broadcastu
+    _active_board = new  # tylko w pamięci — boards.json się nie zmienia
     await _broadcast_boards({"type": "active", "active": new})
     log.info("Aktywna tablica → %d", new)
     return {"ok": True, "active": new}
@@ -393,7 +541,8 @@ async def board_stream():
 
     async def generator():
         try:
-            yield f"data: {json.dumps({'type': 'active', 'active': load_boards().get('active', 0)})}\n\n"
+            n = len(load_boards()["boards"])
+            yield f"data: {json.dumps({'type': 'active', 'active': _clamp_active(_active_board, n)})}\n\n"
             while True:
                 event = await queue.get()
                 yield f"data: {json.dumps(event)}\n\n"
@@ -407,7 +556,7 @@ async def board_stream():
 # ── Ustawienia ogólne (sport / zdjęcia / kalendarz) ────────────────────────────
 
 @app.get("/api/board-settings")
-async def api_get_board_settings(_auth=Depends(verify_auth)):
+async def api_get_board_settings(request: Request, _auth=Depends(verify_auth)):
     """Zwróć edytowalne sekcje board_config.json (bez hasła)."""
     cfg: dict = {}
     if BOARD_CONFIG_PATH.exists():
@@ -424,7 +573,9 @@ async def api_get_board_settings(_auth=Depends(verify_auth)):
         "calendar": cfg.get("calendar", {}),
         "weather":  {"lat": weather_cfg.get("lat", DEFAULT_LAT),
                      "lon": weather_cfg.get("lon", DEFAULT_LON)},
-        "theme":    cfg.get("theme",    {"dark_from": 21, "dark_until": 7}),
+        "theme":    _theme_hours(cfg),
+        "kiosk_ips": cfg.get("kiosk_ips") if isinstance(cfg.get("kiosk_ips"), list) else [],
+        "client_ip": request.client.host if request.client else "",
     }
 
 
@@ -449,6 +600,17 @@ async def api_save_board_settings(request: Request, _auth=Depends(verify_auth)):
             return JSONResponse(
                 {"error": "Plik board_config.json jest uszkodzony — popraw go ręcznie"},
                 status_code=500)
+    # Adresy kiosku: lista adresów / sieci CIDR; jeden zły wpis = 400 i nic nie jest zapisane
+    if "kiosk_ips" in data:
+        raw_ips = data["kiosk_ips"]
+        if not isinstance(raw_ips, list):
+            return JSONResponse({"error": "Adresy kiosku muszą być listą"}, status_code=400)
+        _, bad = _parse_kiosk_ips(raw_ips)
+        if bad:
+            return JSONResponse(
+                {"error": f"Nieprawidłowy adres kiosku: {bad[0]!r} (podaj adres IP lub sieć, np. 192.168.1.0/24)"},
+                status_code=400)
+        cfg["kiosk_ips"] = [e.strip() for e in raw_ips]
     # Nadpisz przesłane sekcje
     for section in ("sports", "photos", "calendar", "weather", "theme"):
         if section in data:
@@ -467,6 +629,7 @@ async def api_save_board_settings(request: Request, _auth=Depends(verify_auth)):
         log.error("Błąd zapisu board_config.json: %s", e)
         return JSONResponse({"error": f"Nie można zapisać pliku: {e}"}, status_code=500)
     # Przeładuj wszystkie moduły
+    _load_kiosk_ips()
     try:
         photos.load_config()
         weather.load_config()
@@ -554,6 +717,7 @@ def build_stop_departures(symbol: str, rows: int) -> list[dict]:
             dep["scheduled_departure"],
             dep.get("delay_seconds"),
             dep.get("scheduled_departure_str"),
+            dep.get("departure_ts"),
         )
 
     return deps[:rows_per_bollard]
@@ -636,12 +800,10 @@ def api_soccer_league_info(id: str):
         for lg in sports_data.get_soccer_leagues():
             if lg.get("id") == id:
                 return {"id": id, "name": lg.get("name")}
-        # Fallback: nie znaleziono w liście lig — zapytaj bezpośrednio standings
-        url = f"https://site.api.espn.com/apis/v2/sports/soccer/{id}/standings"
-        data = sports_data._espn_get(url)
-        if not data:
+        # Fallback: nie znaleziono w liście lig — nazwa z tabeli ligi (cache 24h w sports.py)
+        name = sports_data.get_soccer_league_name(id)
+        if not name:
             return JSONResponse({"error": "not found"}, status_code=404)
-        name = data.get("name") or data.get("shortName") or id
         return {"id": id, "name": name}
     except Exception as e:
         return JSONResponse({"error": str(e)}, status_code=500)
@@ -696,22 +858,14 @@ def api_photo_random():
     return photo
 
 
-@app.get("/api/photo/local/{filename}")
-def api_photo_local(filename: str):
-    """Serwuj zdjęcie z lokalnego folderu."""
+@app.get("/api/photo/local/{rel_path:path}")
+def api_photo_local(rel_path: str):
+    """Serwuj zdjęcie z lokalnego folderu (także z podfolderów; ścieżka względna)."""
     from fastapi.responses import FileResponse
-    # Zabezpieczenie przed path traversal
-    if "/" in filename or "\\" in filename or filename in (".", ".."):
-        return JSONResponse({"error": "Nieprawidłowa nazwa pliku"}, status_code=400)
-    if photos.local_path is None:
-        return JSONResponse({"error": "Lokalny folder nie skonfigurowany"}, status_code=503)
-    file_path = photos.local_path / filename
-    if file_path.resolve().parent != photos.local_path.resolve():
-        return JSONResponse({"error": "Nieprawidłowa nazwa pliku"}, status_code=400)
-    if file_path.suffix.lower() not in IMAGE_EXTS:
-        return JSONResponse({"error": "Nieobsługiwany typ pliku"}, status_code=400)
-    if not file_path.is_file():
-        return JSONResponse({"error": "Nie znaleziono pliku"}, status_code=404)
+    try:
+        file_path = photos.resolve_local(rel_path)
+    except PhotoPathError as e:
+        return JSONResponse({"error": e.message}, status_code=e.status)
     return FileResponse(str(file_path))
 
 
@@ -735,9 +889,47 @@ async def api_waste_refresh(_auth=Depends(verify_auth)):
     return await asyncio.to_thread(waste_schedule.refresh, "V")
 
 
+# Po jakim czasie od ostatniego udanego pobrania dane widgetu uznajemy za nieaktualne
+# (wyraźnie dłużej niż zwykły odstęp odświeżania modułu, żeby pojedyncza nieudana
+# próba nie zapalała znacznika na tablicy).
+STALE_AFTER = {
+    "weather":  2 * 3600,        # odświeżanie co 30 min
+    "calendar": 3 * 3600,        # co godzinę
+    "sports":   3 * 3600,        # co godzinę
+    "waste":    14 * 86400,      # źródło sprawdzane co 7 dni
+    "transit":  5 * 60,          # dane na żywo co minutę
+}
+
+
+def _data_age() -> dict:
+    """Wiek danych per typ widgetu: {typ: {"ts": czas ostatniego udanego pobrania, "stale": bool}}.
+
+    ts == None (nigdy nie pobrano / moduł nieskonfigurowany) nie jest „nieaktualne” —
+    taki widget sam pokazuje stan pusty albo błąd.
+    """
+    now = time.time()
+    sources = {
+        "weather":  weather.last_success_ts,
+        "calendar": calendar.last_success_ts,
+        "sports":   sports_data.last_success_ts,
+        "waste":    waste_schedule.last_success_ts,
+        "transit":  gtfs_rt.last_success_ts,
+    }
+    result = {
+        kind: {"ts": ts, "stale": ts is not None and now - ts > STALE_AFTER[kind]}
+        for kind, ts in sources.items()
+    }
+    # Rozkład jazdy po terminie ważności paczki też jest nieaktualny
+    feed_end = gtfs_static._feed_end_date
+    if feed_end is not None and date.today() > feed_end:
+        result["transit"]["stale"] = True
+    return result
+
+
 @app.get("/api/status")
 async def api_status():
     return {
+        "data_age":         _data_age(),
         "waste_loaded_at":  waste_schedule.status()["loaded_at"],
         "waste_checked_at": waste_schedule.status()["checked_at"],
         "gtfs_valid_from":  str(gtfs_static._feed_start_date or "—"),
@@ -752,7 +944,16 @@ async def api_status():
 
 
 def _calc_minutes(scheduled: str, delay_seconds: Optional[int],
-                  scheduled_str: Optional[str] = None) -> int:
+                  scheduled_str: Optional[str] = None,
+                  departure_ts: Optional[float] = None) -> int:
+    """Minuty do odjazdu (z opóźnieniem RT); -1 = już odjechał.
+
+    Gdy znany jest bezwzględny czas odjazdu (departure_ts z gtfs_static), liczymy
+    od niego — zgadywanie doby z samej godziny myli się dla kursów po północy.
+    """
+    if departure_ts is not None:
+        diff = departure_ts + (delay_seconds or 0) - time.time()
+        return -1 if diff < -60 else max(0, int(diff // 60))
     try:
         from datetime import date, timedelta
         now = datetime.now()

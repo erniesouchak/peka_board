@@ -1,0 +1,799 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-18T12:58:04+00:00",
+  "title": "Design System: PEKA Board",
+  "extensions": {
+    "colorMeta": {
+      "amber-signal": {
+        "role": "primary",
+        "displayName": "Bursztyn sygnałowy",
+        "canonical": "#f5a623",
+        "theme": "dark",
+        "light": "#7a5900",
+        "cssVar": "--gold",
+        "tonalRamp": [
+          "#150800",
+          "#372100",
+          "#5c3a00",
+          "#875803",
+          "#b4780c",
+          "#e19b2e",
+          "#f4c487",
+          "#ffebd3"
+        ]
+      },
+      "live-green": {
+        "role": "secondary",
+        "displayName": "Zieleń „na żywo”",
+        "canonical": "#2ecc71",
+        "theme": "dark",
+        "light": "#156a31",
+        "cssVar": "--green",
+        "tonalRamp": [
+          "#001003",
+          "#003014",
+          "#025127",
+          "#0c773d",
+          "#18a055",
+          "#45c776",
+          "#96e3ab",
+          "#d4fadd"
+        ]
+      },
+      "early-green": {
+        "role": "secondary",
+        "displayName": "Zieleń „przed czasem”",
+        "canonical": "#27ae60",
+        "theme": "dark",
+        "light": "#156a31",
+        "cssVar": "--early",
+        "tonalRamp": [
+          "#001003",
+          "#013015",
+          "#065028",
+          "#00773c",
+          "#07a053",
+          "#58c47d",
+          "#9de0af",
+          "#d7f8df"
+        ]
+      },
+      "alert-red": {
+        "role": "secondary",
+        "displayName": "Czerwień alarmowa",
+        "canonical": "#e74c3c",
+        "theme": "dark",
+        "light": "#a93024",
+        "cssVar": "--red, --late",
+        "tonalRamp": [
+          "#210000",
+          "#4f0201",
+          "#800804",
+          "#b8160d",
+          "#e34839",
+          "#fe806e",
+          "#ffbaaf",
+          "#ffe9e5"
+        ]
+      },
+      "stop-blue": {
+        "role": "secondary",
+        "displayName": "Błękit przystankowy",
+        "canonical": "#5dade2",
+        "theme": "dark",
+        "light": "#1a5276",
+        "cssVar": "--blue",
+        "tonalRamp": [
+          "#000d1a",
+          "#002a41",
+          "#02476b",
+          "#0b6a9b",
+          "#3d8ec2",
+          "#6db3e3",
+          "#a7d4f5",
+          "#e0f1fe"
+        ]
+      },
+      "ice-blue": {
+        "role": "tertiary",
+        "displayName": "Błękit lodowy",
+        "canonical": "#7dd3fc",
+        "theme": "dark",
+        "light": "#1a5276",
+        "cssVar": "--icon-ac-on",
+        "tonalRamp": [
+          "#000d16",
+          "#002b3c",
+          "#034962",
+          "#0e6c8f",
+          "#3891b8",
+          "#6ab6da",
+          "#a6d6ee",
+          "#dcf3ff"
+        ]
+      },
+      "stale-amber": {
+        "role": "tertiary",
+        "displayName": "Przygaszony bursztyn",
+        "canonical": "#c9a24d",
+        "theme": "dark",
+        "light": "#7a4f00",
+        "cssVar": "--stale-fg",
+        "tonalRamp": [
+          "#120900",
+          "#332400",
+          "#563e00",
+          "#7e5d02",
+          "#a68026",
+          "#c9a65c",
+          "#e2cb9b",
+          "#f9edd5"
+        ]
+      },
+      "today-wash": {
+        "role": "primary",
+        "displayName": "Poświata „dziś”",
+        "canonical": "rgba(245,166,35,0.12)",
+        "theme": "dark",
+        "light": "rgba(184,134,11,0.10)",
+        "cssVar": "--cal-today-bg",
+        "tonalRamp": [
+          "#150800",
+          "#372100",
+          "#5c3a00",
+          "#875803",
+          "#b4780c",
+          "#e19b2e",
+          "#f4c487",
+          "#ffebd3"
+        ]
+      },
+      "night-navy": {
+        "role": "neutral",
+        "displayName": "Nocny granat",
+        "canonical": "#080e1a",
+        "theme": "dark",
+        "light": "#f5f0e8",
+        "cssVar": "--bg",
+        "tonalRamp": [
+          "#080b11",
+          "#212731",
+          "#3b4351",
+          "#5b6473",
+          "#7e8697",
+          "#a3abbb",
+          "#c8ced9",
+          "#eceff4"
+        ]
+      },
+      "tile-navy": {
+        "role": "neutral",
+        "displayName": "Granat kafelka",
+        "canonical": "#0b1220",
+        "theme": "dark",
+        "light": "#ede8df",
+        "cssVar": "--bg2",
+        "tonalRamp": [
+          "#080b12",
+          "#202633",
+          "#3a4253",
+          "#5a6375",
+          "#7d8699",
+          "#a2abbd",
+          "#c7ceda",
+          "#ebeff5"
+        ]
+      },
+      "row-navy": {
+        "role": "neutral",
+        "displayName": "Granat wiersza",
+        "canonical": "#0f1724",
+        "theme": "dark",
+        "light": "#e4dfd5",
+        "cssVar": "--bg3",
+        "tonalRamp": [
+          "#080b11",
+          "#202732",
+          "#394352",
+          "#5a6474",
+          "#7c8798",
+          "#a1abbc",
+          "#c7ced9",
+          "#ebeff4"
+        ]
+      },
+      "header-navy": {
+        "role": "neutral",
+        "displayName": "Granat nagłówka",
+        "canonical": "#0d1830",
+        "theme": "dark",
+        "light": "#ddd8ce",
+        "cssVar": "--bg4",
+        "tonalRamp": [
+          "#060b16",
+          "#1c263a",
+          "#35425d",
+          "#556380",
+          "#7786a5",
+          "#9dabc8",
+          "#c4cee2",
+          "#e9eff9"
+        ]
+      },
+      "hairline-navy": {
+        "role": "neutral",
+        "displayName": "Granat linii",
+        "canonical": "#1a2540",
+        "theme": "dark",
+        "light": "#c8c2b6",
+        "cssVar": "--sep",
+        "tonalRamp": [
+          "#060b16",
+          "#1d263b",
+          "#35425f",
+          "#556382",
+          "#7786a7",
+          "#9dabca",
+          "#c4cee3",
+          "#e9eefa"
+        ]
+      },
+      "moon-white": {
+        "role": "neutral",
+        "displayName": "Biel księżycowa",
+        "canonical": "#e8eef8",
+        "theme": "dark",
+        "light": "#1a1a1a",
+        "cssVar": "--text",
+        "tonalRamp": [
+          "#090b0e",
+          "#23272c",
+          "#3e434b",
+          "#5e646c",
+          "#81868f",
+          "#a6abb4",
+          "#caced4",
+          "#edeef1"
+        ]
+      },
+      "dusk-steel": {
+        "role": "neutral",
+        "displayName": "Stal zmierzchu",
+        "canonical": "#8899bb",
+        "theme": "dark",
+        "light": "#655c4e",
+        "cssVar": "--dim",
+        "tonalRamp": [
+          "#060b17",
+          "#1c263c",
+          "#34425f",
+          "#546383",
+          "#7686a7",
+          "#9babca",
+          "#c3cee4",
+          "#e9effa"
+        ]
+      },
+      "header-ink": {
+        "role": "neutral",
+        "displayName": "Tusz nagłówka",
+        "canonical": "#a0b0cc",
+        "theme": "dark",
+        "light": "#3a2e00",
+        "cssVar": "--tile-header-fg",
+        "tonalRamp": [
+          "#060b14",
+          "#1d2738",
+          "#35435a",
+          "#55647d",
+          "#7887a1",
+          "#9dacc5",
+          "#c4cee0",
+          "#eaeff8"
+        ]
+      },
+      "weather-ink": {
+        "role": "neutral",
+        "displayName": "Tusz pogody",
+        "canonical": "#a0b4cc",
+        "theme": "dark",
+        "light": "#3a3020",
+        "cssVar": "--weather-text-fg",
+        "tonalRamp": [
+          "#060c14",
+          "#1b2736",
+          "#334458",
+          "#53657b",
+          "#75889f",
+          "#9badc2",
+          "#c3cfde",
+          "#e9eff7"
+        ]
+      },
+      "schedule-white": {
+        "role": "neutral",
+        "displayName": "Biel rozkładowa",
+        "canonical": "#d0e4ff",
+        "theme": "dark",
+        "light": "#1a1a1a",
+        "cssVar": "--dep-sched-fg",
+        "tonalRamp": [
+          "#060b14",
+          "#1b2737",
+          "#334359",
+          "#53657c",
+          "#7688a0",
+          "#9bacc3",
+          "#c3cfdf",
+          "#e9eff7"
+        ]
+      },
+      "direction-ink": {
+        "role": "neutral",
+        "displayName": "Tusz kierunku",
+        "canonical": "#c8d8ee",
+        "theme": "dark",
+        "light": "#1a1a1a",
+        "cssVar": "--dep-direction-fg",
+        "tonalRamp": [
+          "#070b13",
+          "#1d2734",
+          "#364355",
+          "#566477",
+          "#79879c",
+          "#9eacbf",
+          "#c5cfdc",
+          "#eaeff6"
+        ]
+      },
+      "column-head-ink": {
+        "role": "neutral",
+        "displayName": "Tusz kolumn",
+        "canonical": "#8fa1c0",
+        "theme": "dark",
+        "light": "#4f4320",
+        "cssVar": "--dep-head-fg",
+        "tonalRamp": [
+          "#060b16",
+          "#1b263a",
+          "#33435d",
+          "#536480",
+          "#7587a5",
+          "#9bacc8",
+          "#c3cee2",
+          "#e9eff9"
+        ]
+      },
+      "scheduled-steel": {
+        "role": "neutral",
+        "displayName": "Stal rozkładowa",
+        "canonical": "#8292b2",
+        "theme": "dark",
+        "light": "#5a5040",
+        "cssVar": "--min-scheduled-fg",
+        "tonalRamp": [
+          "#060b16",
+          "#1c263b",
+          "#34425e",
+          "#546381",
+          "#7786a6",
+          "#9cabc9",
+          "#c4cee3",
+          "#e9eff9"
+        ]
+      },
+      "quiet-steel": {
+        "role": "neutral",
+        "displayName": "Stal cicha",
+        "canonical": "#7090aa",
+        "theme": "dark",
+        "light": "#6a5a30",
+        "cssVar": "--t-min-fg, --dep-current-fg",
+        "tonalRamp": [
+          "#030c15",
+          "#12293a",
+          "#28465d",
+          "#486780",
+          "#6b8aa4",
+          "#91afc7",
+          "#bdd1e1",
+          "#e6f0f9"
+        ]
+      },
+      "symbol-steel": {
+        "role": "neutral",
+        "displayName": "Stal symbolu",
+        "canonical": "#7f9bc4",
+        "theme": "dark",
+        "light": "#5a4a00",
+        "cssVar": "--bollard-symbol-fg",
+        "tonalRamp": [
+          "#030b19",
+          "#152741",
+          "#2a4367",
+          "#4a648a",
+          "#6c88b0",
+          "#93add2",
+          "#bdcfe9",
+          "#e6effd"
+        ]
+      },
+      "action-blue": {
+        "role": "secondary",
+        "displayName": "Granat akcji",
+        "canonical": "#1a3a6a",
+        "theme": "dark",
+        "light": "#1a5276",
+        "cssVar": "--btn-add-bg",
+        "tonalRamp": [
+          "#020a1e",
+          "#0d264a",
+          "#214272",
+          "#426497",
+          "#6487bd",
+          "#8baddf",
+          "#b8cff2",
+          "#e5efff"
+        ]
+      },
+      "action-blue-hover": {
+        "role": "secondary",
+        "displayName": "Granat akcji (najechanie)",
+        "canonical": "#2a4a8a",
+        "theme": "dark",
+        "light": "#154360",
+        "cssVar": "--btn-add-bg-h",
+        "tonalRamp": [
+          "#010922",
+          "#0c2352",
+          "#203f7e",
+          "#3f61a3",
+          "#6185ca",
+          "#88abeb",
+          "#b6cefb",
+          "#e6efff"
+        ]
+      },
+      "save-green": {
+        "role": "secondary",
+        "displayName": "Zieleń zapisu",
+        "canonical": "#1a4a1a",
+        "theme": "dark",
+        "light": "#156a31",
+        "cssVar": "--btn-save-bg",
+        "tonalRamp": [
+          "#011001",
+          "#0a2f0b",
+          "#1f4e1e",
+          "#41713f",
+          "#639561",
+          "#8bb989",
+          "#b9d8b7",
+          "#e4f4e3"
+        ]
+      },
+      "save-green-hover": {
+        "role": "secondary",
+        "displayName": "Zieleń zapisu (najechanie)",
+        "canonical": "#2a5a2a",
+        "theme": "dark",
+        "light": "#0f4f24",
+        "cssVar": "--btn-save-bg-h",
+        "tonalRamp": [
+          "#011001",
+          "#0a2f0b",
+          "#1e4f1f",
+          "#407140",
+          "#639562",
+          "#8bb989",
+          "#b9d8b7",
+          "#e4f4e3"
+        ]
+      },
+      "remove-maroon": {
+        "role": "secondary",
+        "displayName": "Bordo usuwania",
+        "canonical": "#2a1010",
+        "theme": "dark",
+        "light": "transparent",
+        "cssVar": "--btn-rem-bg",
+        "tonalRamp": [
+          "#130807",
+          "#36201f",
+          "#573938",
+          "#7a5a58",
+          "#9f7c7b",
+          "#c3a2a0",
+          "#dec7c6",
+          "#f7ebeb"
+        ]
+      },
+      "remove-maroon-hover": {
+        "role": "secondary",
+        "displayName": "Bordo usuwania (najechanie)",
+        "canonical": "#3a1818",
+        "theme": "dark",
+        "light": "#e0d4ca",
+        "cssVar": "--btn-rem-bg-h",
+        "tonalRamp": [
+          "#150706",
+          "#391d1d",
+          "#5c3636",
+          "#7f5756",
+          "#a47a78",
+          "#c89f9d",
+          "#e2c6c4",
+          "#f9eaea"
+        ]
+      },
+      "remove-rose": {
+        "role": "secondary",
+        "displayName": "Róż usuwania",
+        "canonical": "#ee8888",
+        "theme": "dark",
+        "light": "#a93024",
+        "cssVar": "--btn-rem-fg",
+        "tonalRamp": [
+          "#1f0002",
+          "#4c0610",
+          "#771c24",
+          "#9e4044",
+          "#c66466",
+          "#e98d8d",
+          "#fbbbb9",
+          "#ffe8e7"
+        ]
+      },
+      "grid-dot": {
+        "role": "neutral",
+        "displayName": "Punkt siatki",
+        "canonical": "#2e3d63",
+        "theme": "dark",
+        "light": "#b5ad9d",
+        "cssVar": "--grid-dot",
+        "tonalRamp": [
+          "#050a1a",
+          "#1a2541",
+          "#324167",
+          "#51628b",
+          "#7385b0",
+          "#99aad3",
+          "#c1ceea",
+          "#e8eefd"
+        ]
+      },
+      "grid-dot-drag": {
+        "role": "neutral",
+        "displayName": "Punkt siatki (przeciąganie)",
+        "canonical": "#5f78b0",
+        "theme": "dark",
+        "light": "#6b6354",
+        "cssVar": "--grid-dot-drag",
+        "tonalRamp": [
+          "#040a1e",
+          "#15244a",
+          "#2a4073",
+          "#4a6198",
+          "#6b85be",
+          "#92aae0",
+          "#bccef3",
+          "#e7efff"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Godzina na zegarze; rozmiar zależy od szerokości kafelka."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Bieżąca temperatura."
+      },
+      "data": {
+        "displayName": "Data",
+        "purpose": "Godzina rozkładowa odjazdu; numer linii (1.1rem) i minuty (1rem) w tym samym wierszu."
+      },
+      "data-sm": {
+        "displayName": "Data small",
+        "purpose": "Numer pojazdu, opóźnienie, bilans drużyny, licznik „+N”."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Nazwa przystanku w nagłówku odjazdów."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Tytuł wydarzenia, kierunek jazdy."
+      },
+      "body-sm": {
+        "displayName": "Body small",
+        "purpose": "Wiersz prognozy, wiersz drużyny, położenie pojazdu, znacznik nieaktualnych danych."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Pasek statusu, opis prognozy, wiersz meczu."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Tytuł w nagłówku kafelka, wersalikami."
+      },
+      "label-sm": {
+        "displayName": "Label small",
+        "purpose": "Etykieta daty w kalendarzu, nagłówki kolumn odjazdów, wersalikami."
+      },
+      "form": {
+        "displayName": "Form",
+        "purpose": "Pola na stronie konfiguracji."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "photo-crossfade",
+        "value": "opacity 0.6s ease",
+        "purpose": "Przenikanie zdjęć w kafelku zdjęć; wyłączone przy prefers-reduced-motion: reduce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "768px"
+      },
+      {
+        "name": "departures-narrow (container)",
+        "value": "32.5rem"
+      },
+      {
+        "name": "departures-compact (container)",
+        "value": "21.25rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Kafelek z nagłówkiem",
+      "kind": "card",
+      "refersTo": "tile",
+      "description": "Podstawowa jednostka tablicy: ramka 1px, narożniki 0.625rem, nagłówek z ikoną i tytułem wersalikami, pod nim treść.",
+      "html": "<div class=\"ds-tile\"><div class=\"ds-tile-header\"><svg class=\"ds-ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M4 1h2v2h4V1h2v2h2v12H2V3h2V1zm-0 6v6h8V7H4z\"/></svg><span class=\"ds-hdr-title\">Kalendarz</span></div><div class=\"ds-tile-content\">Treść kafelka</div></div>",
+      "css": ".ds-tile { background: var(--bg2, #0b1220); border: 1px solid var(--sep, #1a2540); border-radius: 0.625rem; overflow: hidden; display: flex; flex-direction: column; width: 20rem; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); color: var(--text, #e8eef8); } .ds-tile-header { background: var(--bg4, #0d1830); border-bottom: 1px solid var(--sep, #1a2540); padding: 0.375rem 0.75rem; font-size: 0.78rem; font-weight: bold; color: var(--tile-header-fg, #a0b0cc); text-transform: uppercase; letter-spacing: 0.03125rem; display: flex; align-items: center; gap: 0.375rem; } .ds-hdr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-ico { width: 1em; height: 1em; flex: 0 0 auto; } .ds-tile-content { padding: 1.25rem; font-size: 0.85rem; color: var(--dim, #8899bb); text-align: center; }"
+    },
+    {
+      "name": "Nagłówek kafelka ze znacznikami",
+      "kind": "custom",
+      "refersTo": "tile-header",
+      "description": "Prawa strona nagłówka: znacznik nieaktualnych danych („dane z 12:26”) i licznik ukrytych pozycji „+N”; oba pojawiają się tylko wtedy, gdy są potrzebne.",
+      "html": "<div class=\"ds-tile-header\"><svg class=\"ds-ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M4 1h2v2h4V1h2v2h2v12H2V3h2V1zm-0 6v6h8V7H4z\"/></svg><span class=\"ds-hdr-title\">Kalendarz</span><span class=\"ds-hdr-end\"><span class=\"ds-data-stale\"><svg class=\"ds-ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path fill=\"currentColor\" fill-rule=\"evenodd\" d=\"M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm-1 3h2v3.6l2.4 1.4-1 1.7L7 8.7V4z\"/></svg> dane z 12:26</span><span class=\"ds-fit-count\">+3</span></span></div>",
+      "css": ".ds-tile-header { background: var(--bg4, #0d1830); border: 1px solid var(--sep, #1a2540); padding: 0.375rem 0.75rem; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); font-size: 0.78rem; font-weight: bold; color: var(--tile-header-fg, #a0b0cc); text-transform: uppercase; letter-spacing: 0.03125rem; display: flex; align-items: center; gap: 0.375rem; width: 22rem; } .ds-hdr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-ico { width: 1em; height: 1em; flex: 0 0 auto; } .ds-hdr-end { margin-left: auto; flex: 0 0 auto; display: flex; align-items: center; gap: 0.5rem; font-weight: normal; letter-spacing: 0; line-height: 1; text-transform: none; white-space: nowrap; } .ds-data-stale { color: var(--stale-fg, #c9a24d); display: flex; align-items: center; gap: 0.25rem; } .ds-fit-count { color: var(--fit-count-fg, #8899bb); font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-weight: bold; }"
+    },
+    {
+      "name": "Wiersze odjazdów",
+      "kind": "custom",
+      "refersTo": "departure-row",
+      "description": "Wiersze tabeli odjazdów: linia w bursztynie, godzina rozkładowa, kierunek, minuty w kolorze stanu (na żywo, z rozkładu). Tła naprzemienne.",
+      "html": "<div class=\"ds-dep\"><div class=\"ds-dep-row\"><span class=\"ds-dep-line\">16</span><span class=\"ds-dep-sched\">12:34</span><span class=\"ds-dep-direction\">Os. Sobieskiego</span><span class=\"ds-dep-minutes ds-realtime\">4 min</span></div><div class=\"ds-dep-row\"><span class=\"ds-dep-line\">174</span><span class=\"ds-dep-sched\">12:41</span><span class=\"ds-dep-direction\">Rondo Śródka</span><span class=\"ds-dep-minutes ds-scheduled\">11 min</span></div></div>",
+      "css": ".ds-dep { width: 26rem; border: 1px solid var(--sep, #1a2540); font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-dep-row { min-height: 1.75rem; border-bottom: 1px solid var(--sep, #1a2540); display: grid; grid-template-columns: 3rem 4.5rem minmax(0,1fr) 5.625rem; align-items: center; } .ds-dep-row:last-child { border-bottom: none; } .ds-dep-row:nth-child(odd) { background: var(--bg3, #0f1724); } .ds-dep-row:nth-child(even) { background: var(--bg2, #0b1220); } .ds-dep-line { font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-size: 1.1rem; font-weight: bold; color: var(--gold, #f5a623); text-align: center; } .ds-dep-sched { font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-size: 1.15rem; font-weight: bold; color: var(--dep-sched-fg, #d0e4ff); text-align: center; letter-spacing: 0.0625rem; } .ds-dep-direction { font-size: 0.85rem; color: var(--dep-direction-fg, #c8d8ee); padding-left: 0.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-dep-minutes { font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-size: 1rem; font-weight: bold; text-align: center; white-space: nowrap; padding: 0 0.25rem; } .ds-realtime { color: var(--green, #2ecc71); } .ds-scheduled { color: var(--min-scheduled-fg, #8292b2); }"
+    },
+    {
+      "name": "Wydarzenie w kalendarzu",
+      "kind": "custom",
+      "refersTo": "calendar-event",
+      "description": "Etykieta daty, godzina i tytuł. Dzisiejsze wydarzenie ma bursztynową poświatę i krawędź z lewej; jutrzejsze bursztynową etykietę.",
+      "html": "<div class=\"ds-cal\"><div class=\"ds-cal-event ds-cal-today\"><div class=\"ds-cal-date-label ds-today\">Dziś</div><div class=\"ds-cal-event-main\"><span class=\"ds-cal-time\">17:30</span><span class=\"ds-cal-summary\">Basen</span></div></div><div class=\"ds-cal-event\"><div class=\"ds-cal-date-label ds-tomorrow\">Jutro</div><div class=\"ds-cal-event-main\"><span class=\"ds-cal-time\">09:00</span><span class=\"ds-cal-summary\">Dentysta</span></div></div></div>",
+      "css": ".ds-cal { width: 18rem; background: var(--bg2, #0b1220); font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-cal-event { padding: 0.375rem 0.625rem; border-bottom: 1px solid var(--sep, #1a2540); display: flex; flex-direction: column; gap: 0.125rem; } .ds-cal-event:last-child { border-bottom: none; } .ds-cal-today { background: var(--cal-today-bg, rgba(245,166,35,0.12)); border-left: 0.1875rem solid var(--gold, #f5a623); } .ds-cal-date-label { font-size: 0.7rem; font-weight: bold; color: var(--date-label-fg, #8899bb); text-transform: uppercase; letter-spacing: 0.01875rem; } .ds-today { color: var(--red, #e74c3c); } .ds-tomorrow { color: var(--gold, #f5a623); } .ds-cal-event-main { display: flex; align-items: baseline; gap: 0.375rem; } .ds-cal-time { font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-size: 0.8rem; color: var(--gold, #f5a623); flex-shrink: 0; } .ds-cal-summary { font-size: 0.85rem; color: var(--text, #e8eef8); line-height: 1.3; }"
+    },
+    {
+      "name": "Przycisk dodawania",
+      "kind": "button",
+      "refersTo": "button-add",
+      "description": "Akcja dodająca pozycję lub tablicę na stronie konfiguracji.",
+      "html": "<button class=\"ds-btn-add\" type=\"button\">Dodaj ligę</button>",
+      "css": ".ds-btn-add { background: var(--btn-add-bg, #1a3a6a); color: var(--btn-add-fg, #e8eef8); border: none; border-radius: 5px; cursor: pointer; padding: 5px 10px; font-size: 0.82rem; } .ds-btn-add:hover { background: var(--btn-add-bg-h, #2a4a8a); } .ds-btn-add:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; } .ds-btn-add:disabled { opacity: 0.55; cursor: not-allowed; }"
+    },
+    {
+      "name": "Przycisk zapisu",
+      "kind": "button",
+      "refersTo": "button-save",
+      "description": "Główna akcja każdej zakładki strony konfiguracji: zapis ustawień.",
+      "html": "<button class=\"ds-btn-save\" type=\"button\">Zapisz ustawienia</button>",
+      "css": ".ds-btn-save { background: var(--btn-save-bg, #1a4a1a); color: var(--btn-save-fg, #2ecc71); border: none; border-radius: 6px; cursor: pointer; font-size: 1rem; padding: 10px 24px; } .ds-btn-save:hover { background: var(--btn-save-bg-h, #2a5a2a); color: var(--btn-save-fg-h, #e8eef8); } .ds-btn-save:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; } .ds-btn-save:disabled { opacity: 0.55; cursor: not-allowed; }"
+    },
+    {
+      "name": "Przycisk usuwania",
+      "kind": "button",
+      "refersTo": "button-remove",
+      "description": "Usuwanie tablicy i anulowanie w oknie dialogowym; w motywie jasnym przezroczysty z czerwonym obrysem 1px.",
+      "html": "<button class=\"ds-btn-remove\" type=\"button\">Usuń tablicę</button>",
+      "css": ".ds-btn-remove { background: var(--btn-rem-bg, #2a1010); color: var(--btn-rem-fg, #ee8888); box-shadow: inset 0 0 0 1px var(--btn-rem-ring, transparent); border: none; border-radius: 6px; cursor: pointer; font-size: 0.9rem; padding: 7px 12px; } .ds-btn-remove:hover { background: var(--btn-rem-bg-h, #3a1818); } .ds-btn-remove:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; } .ds-btn-remove:disabled { opacity: 0.55; cursor: not-allowed; }"
+    },
+    {
+      "name": "Pole tekstowe",
+      "kind": "input",
+      "refersTo": "input-text",
+      "description": "Pole formularza w wierszu ustawień: etykieta po lewej, pole po prawej; ramka zmienia się na bursztyn po uzyskaniu fokusu.",
+      "html": "<div class=\"ds-settings-row\"><label class=\"ds-label\" for=\"ds-lat\">Szerokość geogr. (lat)</label><input class=\"ds-input\" id=\"ds-lat\" type=\"text\" placeholder=\"52.4064\"></div>",
+      "css": ".ds-settings-row { display: flex; align-items: center; gap: 10px; width: 26rem; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-label { font-size: 0.85rem; color: var(--dim, #8899bb); min-width: 140px; flex-shrink: 0; } .ds-input { flex: 1; background: var(--bg, #080e1a); border: 1px solid var(--field-border, var(--sep, #1a2540)); border-radius: 5px; color: var(--text, #e8eef8); font-size: 0.88rem; padding: 6px 9px; } .ds-input::placeholder { color: var(--dim, #8899bb); opacity: 1; } .ds-input:focus { border-color: var(--gold, #f5a623); } .ds-input:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; } .ds-input:disabled { opacity: 0.55; cursor: not-allowed; }"
+    },
+    {
+      "name": "Zakładki tablic",
+      "kind": "nav",
+      "refersTo": "board-tab",
+      "description": "Wybór edytowanej tablicy; aktywna ma bursztynowy tekst i ramkę.",
+      "html": "<div class=\"ds-board-tabs\" role=\"tablist\"><button class=\"ds-board-tab ds-active\" role=\"tab\" type=\"button\" aria-selected=\"true\">Dom</button><button class=\"ds-board-tab\" role=\"tab\" type=\"button\" aria-selected=\"false\">Sport</button></div>",
+      "css": ".ds-board-tabs { display: flex; gap: 6px; flex-wrap: wrap; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-board-tab { padding: 6px 14px; border-radius: 6px; cursor: pointer; background: var(--bg3, #0f1724); border: 1px solid var(--field-border, var(--sep, #1a2540)); color: var(--dim, #8899bb); font-size: 0.85rem; font-family: inherit; } .ds-board-tab:hover { color: var(--text, #e8eef8); } .ds-board-tab.ds-active { background: var(--bg4, #0d1830); color: var(--gold, #f5a623); border-color: var(--gold, #f5a623); font-weight: bold; } .ds-board-tab:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Zakładki ustawień",
+      "kind": "nav",
+      "refersTo": "settings-tab",
+      "description": "Główna nawigacja strony konfiguracji; aktywna zakładka zlewa się z panelem pod spodem.",
+      "html": "<div class=\"ds-cfg-tabs\"><button class=\"ds-cfg-tab ds-active\" type=\"button\">Tablice</button><button class=\"ds-cfg-tab\" type=\"button\">Sport</button><button class=\"ds-cfg-tab\" type=\"button\">Zdjęcia</button></div>",
+      "css": ".ds-cfg-tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--sep, #1a2540); font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-cfg-tab { padding: 8px 18px; cursor: pointer; border-radius: 6px 6px 0 0; font-size: 0.9rem; color: var(--dim, #8899bb); border: 1px solid transparent; border-bottom: none; background: transparent; transition: background 0.15s, color 0.15s; white-space: nowrap; } .ds-cfg-tab:hover { background: var(--sep, #1a2540); color: var(--text, #e8eef8); } .ds-cfg-tab.ds-active { background: var(--bg3, #0f1724); color: var(--gold, #f5a623); font-weight: bold; border-color: var(--sep, #1a2540); border-bottom-color: var(--bg3, #0f1724); margin-bottom: -2px; } .ds-cfg-tab:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: -2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Domowy pulpit dnia",
+    "overview": "Tablica jest spokojnym przeglądem dnia. Wszystkie kafelki są sobie równe: mają tę samą ramkę, ten sam nagłówek i tę samą skalę pisma, a żaden nie jest większy ani jaśniejszy tylko po to, żeby zwrócić uwagę. Nic nie krzyczy. Kolor pojawia się wyłącznie tam, gdzie niesie informację: numer linii, minuty do odjazdu, „dziś” w kalendarzu, wynik meczu. Cała reszta to stonowane warstwy jednego tła.\n\nSystem ma dwa równorzędne motywy. Ciemny (granat z bursztynowymi cyframi) jest domyślny w arkuszu stylów i służy na noc; jasny (ciepłe, papierowe tło z ciemnym tuszem) służy w dzień. Oba mają ten sam układ, te same komponenty i ten sam poziom kontrastu. Strona konfiguracji używa tych samych tokenów i wybiera motyw według ustawień urządzenia.\n\nTablica nie ma przypominać panelu sterowania smart home, czyli ekranu pełnego przełączników, suwaków i ikon urządzeń. Nie ma też przypominać ekranu reklamowego ani telewizyjnego: dużo ruchu, jaskrawe kolory, animacje, przewijane paski.",
+    "keyCharacteristics": [
+      "Kafelki równej rangi na siatce 12 × 16, bez kafelka „głównego”.",
+      "Kolor tylko jako nośnik informacji; tło i ramki w jednej, stonowanej rodzinie barw.",
+      "Liczby pismem o stałej szerokości, słowa pismem bezszeryfowym.",
+      "Dwa pełnoprawne motywy sterowane jednym zestawem właściwości CSS.",
+      "Stan zastany płaski: cienkie ramki, warstwy tonalne, bez cieni; potwierdzony kierunek dalszej zmiany to „więcej głębi”.",
+      "Prawie bez ruchu: jedno przenikanie zdjęć i animowane ikony pogody."
+    ],
+    "rules": [
+      {
+        "name": "Zasada Koloru z Powodem",
+        "body": "Kolor pojawia się tylko tam, gdzie niesie informację. Bursztyn znaczy „to jest ta linia, ta godzina, jutro”; zieleń „dane na żywo, dobrze”; czerwień „dziś, spóźnione, źle”; błękit „gdzie”. Element bez takiego znaczenia dostaje kolor tekstu albo tła, nigdy kolor znaczeniowy.",
+        "section": "colors"
+      },
+      {
+        "name": "Zasada Jednego Źródła Motywu",
+        "body": "Motywy różnią się wyłącznie wartościami właściwości CSS, zdefiniowanymi raz na motyw (`:root` i `[data-theme=\"light\"]`). Reguły komponentów nie zawierają kolorów wpisanych na sztywno. Test: wyszukanie `#` w regule komponentu nie powinno nic znaleźć.",
+        "section": "colors"
+      },
+      {
+        "name": "Zasada Kontrastu AA",
+        "body": "Każdy tekst w obu motywach ma kontrast co najmniej 4,5:1 względem swojego tła. Nowy kolor tekstu sprawdza się osobno na każdym tle, na którym występuje, w obu motywach.",
+        "section": "colors"
+      },
+      {
+        "name": "Zasada Cyfr w Mono",
+        "body": "Wszystko, co odczytuje się jako liczbę (godzina, numer linii, minuty, temperatura, wynik, licznik), jest zapisane pismem o stałej szerokości; słowa pismem bezszeryfowym. Dzięki temu kolumny liczb stoją równo, a zmiana wartości nie przesuwa sąsiadów.",
+        "section": "typography"
+      },
+      {
+        "name": "Zasada Całych Wierszy",
+        "body": "Kafelek pokazuje tylko całe wiersze, nigdy wiersz ucięty. Pozycje, które się nie mieszczą, są ukrywane, a nagłówek kafelka podaje ich liczbę jako „+N”. Tablica się nie przewija.",
+        "section": "layout"
+      },
+      {
+        "name": "Zasada Skali Ekranu",
+        "body": "Każdy rozmiar na tablicy jest w `rem`, a rozmiar bazowy wynika z ekranu: `clamp(8px, min(100vh / 67.5, 100vw / 120), 48px)`. Wyjątkiem są linie włosowe (ramki i separatory), które zostają w `px`, żeby miały 1px na każdej rozdzielczości.",
+        "section": "layout"
+      }
+    ],
+    "dos": [
+      "Do nadawaj każdemu kafelkowi tę samą budowę: tło granat kafelka, ramka 1px, narożniki 0.625rem, nagłówek w stylu Label.",
+      "Do używaj koloru znaczeniowego tylko z jego znaczeniem: bursztyn (linia, godzina, jutro), zieleń (na żywo, dobrze), czerwień (dziś, spóźnione, źle), błękit (gdzie).",
+      "Do definiuj każdy nowy kolor jako właściwość CSS z wartością dla obu motywów, w `:root` i `[data-theme=\"light\"]`.",
+      "Do sprawdzaj kontrast każdego tekstu na każdym jego tle w obu motywach; minimum to 4,5:1 (WCAG AA).",
+      "Do podawaj rozmiary na tablicy w `rem`, a linie włosowe w `px`.",
+      "Do zapisuj liczby pismem `--font-mono`, a słowa pismem `--font-ui`.",
+      "Do pokazuj w kafelku tylko całe wiersze, a liczbę ukrytych pozycji jako „+N” w nagłówku.",
+      "Do oznaczaj nieaktualne dane znacznikiem „dane z GG:MM” w nagłówku kafelka, zamiast pokazywać pusty kafelek.",
+      "Do wyłączaj ruch przy `prefers-reduced-motion: reduce`, tak jak robi to przenikanie zdjęć."
+    ],
+    "donts": [
+      "Don't upodabniaj tablicy do panelu sterowania smart home: ekranu pełnego przełączników, suwaków i ikon urządzeń.",
+      "Don't upodabniaj tablicy do ekranu reklamowego ani telewizyjnego: dużo ruchu, jaskrawe kolory, animacje, przewijane paski.",
+      "Don't wyróżniaj jednego kafelka kosztem pozostałych większą ramką, jaśniejszym tłem ani kolorem; kafelki są równe.",
+      "Don't wpisuj kolorów na sztywno w regułach komponentów; motywy różnią się wyłącznie wartościami właściwości CSS.",
+      "Don't dodawaj przewijania na tablicy ani nie zostawiaj wiersza uciętego w połowie.",
+      "Don't podawaj rozmiarów na tablicy w `px` poza liniami włosowymi 1px.",
+      "Don't używaj koloru znaczeniowego jako ozdoby."
+    ]
+  }
+}

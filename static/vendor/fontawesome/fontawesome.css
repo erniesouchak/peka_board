@@ -1,0 +1,52 @@
+/* Font Awesome Free 6.5.1 — samodzielnie hostowany, tylko ikony „solid" używane przez PEKA Board.
+ * Licencja: ikony CC BY 4.0, czcionki SIL OFL 1.1, kod MIT (pełny tekst w LICENSE.txt obok).
+ * Źródło: https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/
+ *
+ * Jak dodać kolejną ikonę:
+ *   1. Znajdź jej kod w oryginalnym CSS (all.min.css z powyższego adresu), np.
+ *      `.fa-bus:before{content:"\f207"}`.
+ *   2. Dopisz niżej regułę `.fa-nazwa::before { content: "\fXXX"; }`.
+ *   3. Użyj w HTML jako <i class="fa-solid fa-nazwa"></i>.
+ *   Glify są w pliku fa-solid-900.woff2 (zestaw solid zawiera wszystkie ikony Free solid),
+ *   więc nowe ikony nie wymagają zmiany czcionki. */
+
+@font-face {
+  font-family: "Font Awesome 6 Free";
+  font-style: normal;
+  font-weight: 900;
+  font-display: block;
+  src: url("fa-solid-900.woff2") format("woff2");
+}
+
+/* Reguły bazowe — jak w oryginale dla .fa-solid */
+.fa-solid {
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: antialiased;
+  display: var(--fa-display, inline-block);
+  font-family: "Font Awesome 6 Free";
+  font-style: normal;
+  font-variant: normal;
+  font-weight: 900;
+  line-height: 1;
+  text-rendering: auto;
+}
+
+/* Znaki ikon (kody z oryginalnego CSS 6.5.1) */
+.fa-bus::before               { content: "\f207"; }
+.fa-calendar-days::before     { content: "\f073"; }
+.fa-clock::before             { content: "\f017"; }
+.fa-cloud-sun::before         { content: "\f6c4"; }
+.fa-couch::before             { content: "\f4b8"; }
+.fa-cube::before              { content: "\f1b2"; }
+.fa-image::before             { content: "\f03e"; }
+.fa-leaf::before              { content: "\f06c"; }
+.fa-newspaper::before         { content: "\f1ea"; }
+.fa-recycle::before           { content: "\f1b8"; }
+.fa-sliders::before           { content: "\f1de"; }
+.fa-snowflake::before         { content: "\f2dc"; }
+.fa-star::before              { content: "\f005"; }
+.fa-table-cells-large::before { content: "\f009"; }
+.fa-trash::before             { content: "\f1f8"; }
+.fa-trophy::before            { content: "\f091"; }
+.fa-wheelchair::before        { content: "\f193"; }
+.fa-wine-bottle::before       { content: "\f72f"; }

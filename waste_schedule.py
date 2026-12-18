@@ -27,6 +27,10 @@ CACHE_PATH     = Path("waste_cache.json")
 CACHE_TTL_DAYS = 80
 CHECK_INTERVAL_DAYS = 7   # jak często sprawdzać źródło pod kątem korekt
 RETRY_AFTER_FAIL = 3600   # sekund przerwy po nieudanym pobraniu (ensure_loaded)
+CACHE_FORMAT   = 2        # 2 = daty z poprawnym rokiem (wg nagłówków „kwartał RRRR”)
+
+# Nagłówek tabeli na stronie: „Harmonogram wywozów … I kwartał 2027 …”
+QUARTER_RE = re.compile(r"([IV]+)\s+kwarta[łl]\s+(20\d\d)", re.IGNORECASE)
 
 # Mapowanie nagłówków kolumn → typ odpadu
 WASTE_TYPES = {
@@ -55,6 +59,21 @@ WASTE_ICONS = {
 }
 
 
+def _today() -> date:
+    """Dzisiejsza data (osobna funkcja, żeby testy mogły ją przypiąć)."""
+    return date.today()
+
+
+def _nearest_year(month: int, today: date) -> int:
+    """
+    Rok, który stawia środek danego miesiąca najbliżej dzisiejszej daty.
+    Używane gdy strona nie podaje roku: w grudniu kolumna „I” to styczeń
+    następnego roku, w styczniu kolumna „XII” to grudzień poprzedniego.
+    """
+    return min((today.year - 1, today.year, today.year + 1),
+               key=lambda y: abs((date(y, month, 15) - today).days))
+
+
 class WasteSchedule:
     def __init__(self):
         self._schedule: dict = {}   # date_str → [waste_type, ...]
@@ -62,10 +81,20 @@ class WasteSchedule:
         self._loaded_at: Optional[date] = None   # ostatnia zmiana danych
         self._checked_at: Optional[date] = None  # ostatnia weryfikacja ze źródłem
         self._next_attempt_ts: float = 0.0       # nie pobieraj przed tym czasem (po błędzie)
+        self._last_ok_ts: Optional[float] = None # ostatnia udana weryfikacja ze źródłem
+
+    @property
+    def last_success_ts(self) -> Optional[float]:
+        """Kiedy (Unix, s) ostatnio udało się pobrać i sparsować stronę harmonogramu.
+
+        Plik cache zapisuje tylko datę ("checked_at"), więc po restarcie to
+        północ (czasu lokalnego) tego dnia — z dokładnością do doby; po
+        pierwszym udanym pobraniu w tym procesie dokładny czas. None gdy brak danych."""
+        return self._last_ok_ts
 
     def ensure_loaded(self, rejon: str = "V"):
         """Załaduj dane jeśli brak lub cache starszy niż 80 dni; co 7 dni sprawdź źródło."""
-        today = date.today()
+        today = _today()
 
         if not (self._loaded and self._loaded_at):
             self._load_cache(rejon)
@@ -98,6 +127,10 @@ class WasteSchedule:
             self._schedule = data.get("schedule", {})
             self._loaded_at = loaded_at
             self._checked_at = checked_at
+            self._last_ok_ts = datetime.combine(checked_at, datetime.min.time()).timestamp()
+            if data.get("format") != CACHE_FORMAT:
+                # Stary cache mógł mieć błędny rok — wymuś weryfikację ze źródłem
+                self._checked_at = date.min
             self._loaded = True
             log.info("Harmonogram wywozów z cache (rejon %s)", rejon)
         except Exception as e:
@@ -118,7 +151,7 @@ class WasteSchedule:
             self._loaded = True   # dane z cache (jeśli są) wystarczą; ponowienie wg _next_attempt_ts
             return False
 
-        today = date.today()
+        today = _today()
         self._last_changed = new_schedule != self._schedule
         if self._last_changed:
             log.info("Harmonogram wywozów zmieniony — %d dni z wywozem", len(new_schedule))
@@ -129,12 +162,14 @@ class WasteSchedule:
         self._checked_at = today
         self._loaded = True
         self._next_attempt_ts = 0.0
+        self._last_ok_ts = time.time()
 
         try:
             write_text_atomic(CACHE_PATH, json.dumps({
                 "loaded_at":  self._loaded_at.isoformat(),
                 "checked_at": self._checked_at.isoformat(),
                 "rejon":      rejon,
+                "format":     CACHE_FORMAT,
                 "schedule":   self._schedule,
             }, ensure_ascii=False, indent=2))
         except Exception as e:
@@ -161,7 +196,7 @@ class WasteSchedule:
         """
         schedule: dict[str, list[str]] = {}
         rejon_tag = f"R {rejon}"
-        current_year = date.today().year
+        today = _today()
 
         tables = soup.find_all("table")
 
@@ -169,6 +204,13 @@ class WasteSchedule:
             rows = table.find_all("tr")
             if not rows:
                 continue
+
+            # Rok i kwartał z nagłówka tuż nad tabelą („IV kwartał 2026”);
+            # gdy go brak — rok najbliższy dzisiejszej dacie (_nearest_year)
+            table_year = None
+            heading = table.find_previous(string=QUARTER_RE)
+            if heading:
+                table_year = int(QUARTER_RE.search(heading).group(2))
 
             # Znajdź nagłówek kolumn (pierwszy wiersz tabeli)
             header_row = rows[0]
@@ -187,7 +229,7 @@ class WasteSchedule:
 
             # Szukaj wiersza z naszym rejonem
             in_our_rejon = False
-            for row in rows[1:]:
+            for row in rows:   # wiersz R I jest pierwszym wierszem tabeli (thead)
                 cells = row.find_all(["td", "th"])
                 if not cells:
                     continue
@@ -219,6 +261,8 @@ class WasteSchedule:
                     if not month_num:
                         continue
 
+                    year = table_year or _nearest_year(month_num, today)
+
                     # Dla każdej kolumny odpadów
                     for col_idx, waste_type in enumerate(waste_cols):
                         if waste_type is None:
@@ -234,7 +278,7 @@ class WasteSchedule:
                         days = self._parse_days(cell_text)
                         for day in days:
                             try:
-                                d = date(current_year, month_num, day)
+                                d = date(year, month_num, day)
                                 key = d.isoformat()
                                 if key not in schedule:
                                     schedule[key] = []
@@ -264,7 +308,7 @@ class WasteSchedule:
         Zwróć wywozy w ciągu najbliższych X dni.
         Każdy element: { date, date_str, days_until, waste_types, icons }
         """
-        today = date.today()
+        today = _today()   # co żądanie — nic względnego nie jest cache'owane
         result = []
 
         for i in range(days_ahead + 1):
@@ -292,7 +336,7 @@ class WasteSchedule:
 
     def _date_label(self, d: date, today: date) -> str:
         diff = (d - today).days
-        date_str = f"{d.day} maja" if d.month == 5 else f"{d.day}.{d.month:02d}"
+        date_str = f"{d.day}.{d.month:02d}"
         days_pl = ["pon.","wt.","śr.","czw.","pt.","sob.","niedz."]
         day_name = days_pl[d.weekday()]
         if diff == 0:

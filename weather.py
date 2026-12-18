@@ -13,7 +13,7 @@ import json
 import logging
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -60,9 +60,18 @@ WMO_CODES = {
     99: ("Burza z gradem",       "thunder",      "thunder"),
 }
 
+# Pora dnia, gdy API nie podało is_day ani wschodu/zachodu (stała, bez sezonu)
+FALLBACK_DAY_START = 6
+FALLBACK_DAY_END   = 18
+
 DAYS_PL = ["Niedziela", "Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota"]
 MONTHS_PL = ["sty", "lut", "mar", "kwi", "maj", "cze",
              "lip", "sie", "wrz", "paź", "lis", "gru"]
+
+
+def _utcnow() -> datetime:
+    """Aktualny czas UTC (osobna funkcja, żeby testy mogły przypiąć zegar)."""
+    return datetime.now(timezone.utc)
 
 
 class Weather:
@@ -100,6 +109,14 @@ class Weather:
             except Exception as e:
                 log.warning("Błąd odczytu lokalizacji pogody: %s", e)
 
+    @property
+    def last_success_ts(self) -> Optional[float]:
+        """Kiedy (Unix, s) pobrano z Open-Meteo dane, które teraz pokazujemy; None gdy brak.
+
+        Po starcie z pliku cache to pierwotny czas pobrania zapisany w pliku
+        (pole "ts"), a nie moment wczytania."""
+        return self._last_fetch or None
+
     def ensure_fresh(self):
         """Pobierz dane jeśli cache starszy niż 30 minut."""
         if self._data and time.time() - self._last_fetch < CACHE_TTL:
@@ -134,6 +151,8 @@ class Weather:
             cached = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
             if not isinstance(cached, dict) or "ts" not in cached:
                 return None
+            if "utc_offset_seconds" not in cached:
+                return None   # stary format (czasy w strefie serwera) — odrzuć
             if "lat" in cached and (cached["lat"], cached["lon"]) != (self._lat, self._lon):
                 return None   # cache dla innej lokalizacji
             return cached
@@ -162,6 +181,7 @@ class Weather:
                         "temperature_2m",
                         "weather_code",
                         "precipitation_probability",
+                        "is_day",
                     ],
                     "daily":              [
                         "weather_code",
@@ -169,8 +189,10 @@ class Weather:
                         "temperature_2m_min",
                         "precipitation_sum",
                         "precipitation_probability_max",
+                        "sunrise",
+                        "sunset",
                     ],
-                    "timezone":           "Europe/Warsaw",
+                    "timezone":           "auto",   # czasy w strefie lokalizacji
                     "forecast_days":      4,
                     "wind_speed_unit":    "ms",
                 },
@@ -178,6 +200,8 @@ class Weather:
             )
             r.raise_for_status()
             data = r.json()
+            if "utc_offset_seconds" not in data:
+                raise ValueError("brak utc_offset_seconds w odpowiedzi")
             data["ts"] = time.time()
             data["lat"], data["lon"] = self._lat, self._lon
             self._data = data
@@ -192,6 +216,42 @@ class Weather:
         log.info("Pogoda pobrana pomyślnie")
         return True
 
+    # ── Czas i pora dnia w strefie lokalizacji ────────────────────────────────
+
+    def _location_tz(self):
+        """Strefa lokalizacji z odpowiedzi API (nazwa IANA, a gdy niedostępna — przesunięcie)."""
+        name = (self._data or {}).get("timezone")
+        if name:
+            try:
+                from zoneinfo import ZoneInfo
+                return ZoneInfo(name)
+            except Exception:
+                pass
+        return timezone(timedelta(seconds=(self._data or {}).get("utc_offset_seconds", 0)))
+
+    def _location_now(self) -> datetime:
+        """Teraz w strefie lokalizacji (nie serwera)."""
+        return _utcnow().astimezone(self._location_tz())
+
+    def _is_day_at(self, time_str: str, is_day=None) -> bool:
+        """
+        Dzień czy noc o danej godzinie ("RRRR-MM-DDTHH:MM", czas lokalizacji).
+        Kolejność: is_day z API → wschód/zachód z danych dziennych → stała pora dnia.
+        """
+        if is_day is not None:
+            return bool(is_day)
+        daily = (self._data or {}).get("daily", {})
+        days = daily.get("time", [])
+        try:
+            i = days.index(time_str[:10])
+            return daily["sunrise"][i] <= time_str < daily["sunset"][i]
+        except (ValueError, KeyError, IndexError, TypeError):
+            pass
+        try:
+            return FALLBACK_DAY_START <= int(time_str[11:13]) < FALLBACK_DAY_END
+        except ValueError:
+            return True
+
     def get_current(self) -> Optional[dict]:
         """Zwróć aktualną pogodę."""
         self.ensure_fresh()
@@ -202,7 +262,7 @@ class Weather:
         code = c.get("weather_code", 0)
         entry = WMO_CODES.get(code, ("Nieznana", "cloudy", "cloudy"))
         desc, icon_day, icon_night = entry
-        is_day = c.get("is_day", 1)
+        is_day = self._is_day_at(c.get("time", ""), c.get("is_day"))
         icon = icon_day if is_day else icon_night
         wind_dir = self._wind_direction(c.get("wind_direction_10m", 0))
 
@@ -272,8 +332,11 @@ class Weather:
         temps   = h.get("temperature_2m", [])
         codes   = h.get("weather_code", [])
         probs   = h.get("precipitation_probability", [])
+        hourly_is_day = h.get("is_day", [])
 
-        now_str = datetime.now().strftime("%Y-%m-%dT%H:00")
+        if "utc_offset_seconds" not in self._data:
+            return []   # dane w starym formacie — nie zgaduj strefy
+        now_str = self._location_now().strftime("%Y-%m-%dT%H:00")
         try:
             start = times.index(now_str)
         except ValueError:
@@ -288,7 +351,7 @@ class Weather:
             entry = WMO_CODES.get(code, ("Nieznana", "cloudy", "cloudy"))
             desc, icon_day, icon_night = entry
             hour  = int(times[i][11:13])
-            is_day = 6 <= hour < 21
+            is_day = self._is_day_at(times[i], hourly_is_day[i] if i < len(hourly_is_day) else None)
             icon  = icon_day if is_day else icon_night
 
             if offset == 0:
@@ -315,7 +378,7 @@ class Weather:
             "current":  self.get_current(),
             "hourly":   self.get_hourly(),
             "forecast": self.get_forecast(days=3),
-            "updated":  datetime.fromtimestamp(self._last_fetch).strftime("%H:%M")
+            "updated":  datetime.fromtimestamp(self._last_fetch, self._location_tz()).strftime("%H:%M")
                         if self._last_fetch else "—",
         }
 

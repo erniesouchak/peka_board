@@ -24,6 +24,7 @@ Konfiguracja w board_config.json:
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import logging
 import time
@@ -50,6 +51,9 @@ ESPN_SOC_SCO  = "https://site.api.espn.com/apis/site/v2/sports/soccer/{league}/s
 ESPN_SOC_LEAGUES = "https://site.api.espn.com/apis/site/v2/leagues/dropdown?sport=soccer&limit=300"
 
 SCORES_CACHE_TTL  = 120    # 2 minuty dla wyników
+SOCCER_CACHE_TTL_DLUGI = 1800  # 30 min dla piłki nożnej poza oknem meczu (miesięczna odpowiedź ~700 KB)
+SOCCER_OKNO_PRZED = 900    # okno meczu zaczyna się 15 min przed gwizdkiem...
+SOCCER_OKNO_PO    = 10800  # ...i trwa do 3 h po nim (o ile mecz nie jest zakończony)
 LEAGUES_CACHE_TTL = 86400  # 24h dla listy lig (rzadko się zmienia)
 
 # BEZ User-Agent — Akamai (CDN ESPN) zwraca 403 dla podszytych UA przeglądarki;
@@ -57,6 +61,11 @@ LEAGUES_CACHE_TTL = 86400  # 24h dla listy lig (rzadko się zmienia)
 HEADERS = {
     "Accept-Encoding": "identity",
 }
+
+
+def _teraz_ts() -> float:
+    """Bieżący czas (epoch) — osobna funkcja, żeby testy mogły go podstawić."""
+    return time.time()
 
 
 class Sports:
@@ -75,6 +84,58 @@ class Sports:
         self._scores_fetch_ts:  float = 0.0
         self._leagues_cache:    list[dict] = []
         self._leagues_fetch_ts: float = 0.0
+        self._soccer_cache:     dict = {}   # (liga, drużyna) → {"result", "ts", "ttl"}
+        self._suggest_cache:    dict = {}   # (sport, liga) → (ts, lista podpowiedzi)
+        self._league_name_cache: dict = {}  # id ligi → (ts, nazwa)
+        self._config_fp:    Optional[str] = None  # odcisk konfiguracji sportu
+        self._src_ok_ts:    dict[str, float] = {}     # "soccer:<liga>" / "nfl" / "mlb" → czas udanego pobrania
+        self._loaded_ts:    Optional[float] = None    # "ts" pliku cache wczytanego przy starcie
+
+    def _source_keys(self) -> list[tuple[str, bool]]:
+        """Skonfigurowane źródła tabel: (klucz, czy mamy dla nich dane w cache)."""
+        keys = []
+        for sc in self._soccer:
+            liga = sc.get("league", "")
+            has = any(e.get("league_key") == liga for e in self._cache.get("soccer", []))
+            keys.append((f"soccer:{liga}", has))
+        if self._nfl_team:
+            keys.append(("nfl", bool(self._cache.get("nfl"))))
+        if self._mlb_team:
+            keys.append(("mlb", bool(self._cache.get("mlb"))))
+        return keys
+
+    @property
+    def last_success_ts(self) -> Optional[float]:
+        """Kiedy (Unix, s) pobrano najstarsze z aktualnie skonfigurowanych źródeł tabel.
+
+        Źródło to liga piłkarska, NFL albo MLB. Liczy się najstarsze, bo to mówi,
+        jak stare mogą być pokazywane tabele (źródło, które padło, zostaje z
+        poprzednim wpisem). Źródła bez danych pomijamy; None gdy żadne nie ma danych.
+        Plik cache ma jeden czas ("ts"), więc po restarcie źródła jeszcze nie
+        pobrane w tym procesie dostają właśnie ten czas. Dotyczy tabel
+        (get_all), nie wyników meczów (get_scores)."""
+        stamps = []
+        for key, has_data in self._source_keys():
+            ts = self._src_ok_ts.get(key, self._loaded_ts)
+            if has_data and ts is not None:
+                stamps.append(ts)
+        return min(stamps) if stamps else None
+
+    def _config_fingerprint(self) -> str:
+        """Odcisk efektywnej konfiguracji sportu (pola wpływające na pobierane dane).
+
+        Dywizje NFL/MLB i flaga enabled pomijamy — dywizje są wykrywane z ESPN,
+        a enabled nie zmienia danych.
+        """
+        payload = {
+            "nfl_team":   self._nfl_team,
+            "mlb_team":   self._mlb_team,
+            "mlb_league": self._mlb_league,
+            "soccer":     [[sc.get("league", ""), sc.get("team", ""), sc.get("name", "")]
+                           for sc in self._soccer],
+        }
+        raw = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+        return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
     def load_config(self):
         if not BOARD_CONFIG_PATH.exists():
@@ -90,14 +151,22 @@ class Sports:
             self._soccer       = sp.get("soccer", [])
             self._configured   = bool(self._nfl_team or self._mlb_team or self._soccer)
             self._enabled      = bool(sp.get("enabled", True))
-            self._last_fetch   = 0.0
-            self._cache        = {}
-            self._scores_cache     = {}
-            self._scores_fetch_ts  = 0.0
-            try:
-                CACHE_PATH.unlink(missing_ok=True)
-            except Exception:
-                pass
+            fp = self._config_fingerprint()
+            # Cache czyścimy tylko przy realnej zmianie konfiguracji sportu; przy
+            # starcie (_config_fp is None) plik cache sam weryfikuje odcisk w ensure_fresh.
+            if self._config_fp is not None and fp != self._config_fp:
+                self._last_fetch   = 0.0
+                self._cache        = {}
+                self._scores_cache     = {}
+                self._scores_fetch_ts  = 0.0
+                self._soccer_cache     = {}
+                self._src_ok_ts        = {}
+                self._loaded_ts        = None
+                try:
+                    CACHE_PATH.unlink(missing_ok=True)
+                except Exception:
+                    pass
+            self._config_fp = fp
             if self._configured:
                 log.info("Sports: NFL=%s MLB=%s soccer=%d",
                          self._nfl_team, self._mlb_team, len(self._soccer))
@@ -110,9 +179,11 @@ class Sports:
         if CACHE_PATH.exists():
             try:
                 cached = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
-                if time.time() - cached.get("ts", 0) < CACHE_TTL:
+                if (cached.get("config_fp") == self._config_fp
+                        and time.time() - cached.get("ts", 0) < CACHE_TTL):
                     self._cache = cached
                     self._last_fetch = cached["ts"]
+                    self._loaded_ts = cached["ts"]
                     if "nfl_division" in cached:
                         self._nfl_division = cached["nfl_division"]
                     if "mlb_division" in cached:
@@ -124,7 +195,8 @@ class Sports:
 
     def _fetch_all(self):
         prev  = self._cache or {}
-        data  = {"ts": time.time(), "soccer": [], "nfl": [], "mlb": []}
+        data  = {"ts": time.time(), "soccer": [], "nfl": [], "mlb": [],
+                 "config_fp": self._config_fp}
         fresh = False  # czy cokolwiek udało się pobrać na świeżo
 
         # Piłka nożna — przy błędzie zostaw poprzedni wpis tej ligi
@@ -134,6 +206,7 @@ class Sports:
                 result["league_key"] = sc["league"]
                 data["soccer"].append(result)
                 fresh = True
+                self._src_ok_ts[f"soccer:{sc['league']}"] = data["ts"]
             else:
                 old = next((e for e in prev.get("soccer", [])
                             if e.get("league_key") == sc["league"]), None)
@@ -145,6 +218,7 @@ class Sports:
             data["nfl"] = self._fetch_nfl_division()
             if data["nfl"]:
                 fresh = True
+                self._src_ok_ts["nfl"] = data["ts"]
             elif prev.get("nfl"):
                 data["nfl"] = prev["nfl"]
 
@@ -153,6 +227,7 @@ class Sports:
             data["mlb"] = self._fetch_mlb_division()
             if data["mlb"]:
                 fresh = True
+                self._src_ok_ts["mlb"] = data["ts"]
             elif prev.get("mlb"):
                 data["mlb"] = prev["mlb"]
 
@@ -264,6 +339,14 @@ class Sports:
                         "goal_diff":     int(stats.get("pointDifferential", 0)),
                         "points":        int(stats.get("points", 0)),
                     }
+            # Tabela pobrana, ale drużyny w niej nie ma (np. literówka w ustawieniach)
+            # — to nie awaria transportu, więc nie wolno tego mylić z None.
+            log.warning("Sports: nie znaleziono drużyny '%s' w tabeli ligi %s", team_name, league)
+            return {
+                "league":    league_display or league,
+                "team":      team_name,
+                "not_found": True,
+            }
         except Exception as e:
             import traceback
             log.warning("Sports: błąd parsowania %s: %s\n%s", league, e, traceback.format_exc())
@@ -362,7 +445,38 @@ class Sports:
         return []
 
     def get_team_suggestions(self, sport: str, league: str = "") -> list[dict]:
-        """Zwróć listę drużyn z ESPN dla autocomplete w konfiguracji."""
+        """Zwróć listę drużyn z ESPN dla autocomplete w konfiguracji.
+
+        Cache w pamięci na LEAGUES_CACHE_TTL (24h) per (sport, liga); pusty wynik
+        (np. błąd ESPN) nie jest cache'owany.
+        """
+        key = (sport, league)
+        now = _teraz_ts()
+        hit = self._suggest_cache.get(key)
+        if hit and now - hit[0] < LEAGUES_CACHE_TTL:
+            return hit[1]
+        results = self._fetch_team_suggestions(sport, league)
+        if results:
+            self._suggest_cache[key] = (now, results)
+        return results
+
+    def get_soccer_league_name(self, league_id: str) -> Optional[str]:
+        """Nazwa ligi soccer ze standings ESPN (fallback dla ligi spoza listy), cache 24h.
+
+        None = ESPN nie odpowiedział; błędy nie są cache'owane.
+        """
+        now = _teraz_ts()
+        hit = self._league_name_cache.get(league_id)
+        if hit and now - hit[0] < LEAGUES_CACHE_TTL:
+            return hit[1]
+        data = self._espn_get(ESPN_SOCCER.format(league=league_id))
+        if not data:
+            return None
+        name = data.get("name") or data.get("shortName") or league_id
+        self._league_name_cache[league_id] = (now, name)
+        return name
+
+    def _fetch_team_suggestions(self, sport: str, league: str = "") -> list[dict]:
         try:
             if sport == "nfl":
                 data = self._espn_get(ESPN_NFL)
@@ -457,13 +571,7 @@ class Sports:
             )
 
         for sc in self._soccer:
-            from datetime import datetime, timedelta
-            today = datetime.now()
-            date_from = (today - timedelta(days=7)).strftime("%Y%m%d")
-            date_to   = (today + timedelta(days=30)).strftime("%Y%m%d")
-            url = ESPN_SOC_SCO.format(league=sc["league"]) + f"?dates={date_from}-{date_to}"
-            key = sc["league"]
-            raw[key] = self._fetch_scores(url, sc["team"], "soccer")
+            raw[sc["league"]] = self._soccer_scores(sc["league"], sc["team"], _teraz_ts())
 
         # Całkowita porażka transportowa (wszystkie ligi None) — trzymaj stary cache
         # zamiast gasić UI, ale odśwież znacznik czasu, żeby nie było retry-burst
@@ -482,6 +590,70 @@ class Sports:
 
         self._scores_cache    = result
         self._scores_fetch_ts = now
+        return result
+
+    def _soccer_scores(self, league: str, team: str, now: float) -> Optional[dict]:
+        """Ostatni/następny mecz drużyny piłkarskiej z własnym cache per liga.
+
+        ESPN odrzuca zakresy dat (HTTP 400), więc pobieramy odpowiedź miesięczną
+        (~700 KB). Żywotność cache jest adaptacyjna: krótka w oknie meczu, długa poza nim.
+        None = awaria transportu bieżącego miesiąca.
+        """
+        key   = (league, team)
+        entry = self._soccer_cache.get(key)
+        if entry and now - entry["ts"] < entry["ttl"]:
+            return entry["result"]
+
+        result = self._fetch_soccer_month(league, team, now)
+        if result is None:
+            # Po awarii nie ponawiamy częściej niż co SCORES_CACHE_TTL
+            self._soccer_cache[key] = {"result": None, "ts": now, "ttl": SCORES_CACHE_TTL}
+            return None
+        self._soccer_cache[key] = {"result": result, "ts": now,
+                                   "ttl": self._soccer_ttl(result, now)}
+        return result
+
+    @staticmethod
+    def _soccer_ttl(result: dict, now: float) -> float:
+        """Żywotność cache: krótka w oknie meczu, inaczej długa (skrócona do początku okna)."""
+        ttl = float(SOCCER_CACHE_TTL_DLUGI)
+        for g in (result.get("last"), result.get("next")):
+            if not g or g.get("status") == "post":
+                continue
+            if g.get("status") == "in":
+                return float(SCORES_CACHE_TTL)
+            kickoff = g.get("ts")
+            if not kickoff:
+                continue
+            okno_od = kickoff - SOCCER_OKNO_PRZED
+            okno_do = kickoff + SOCCER_OKNO_PO
+            if okno_od <= now <= okno_do:
+                return float(SCORES_CACHE_TTL)
+            if now < okno_od:
+                ttl = min(ttl, okno_od - now)
+        return max(ttl, float(SCORES_CACHE_TTL))
+
+    def _fetch_soccer_month(self, league: str, team: str, now: float) -> Optional[dict]:
+        """Bieżący miesiąc + (tylko gdy brakuje) poprzedni dla last i następny dla next."""
+        from datetime import datetime
+        dt   = datetime.fromtimestamp(now)
+        base = ESPN_SOC_SCO.format(league=league)
+
+        def miesiac(delta: int) -> str:
+            idx = dt.year * 12 + (dt.month - 1) + delta
+            return f"{idx // 12:04d}{idx % 12 + 1:02d}"
+
+        result = self._fetch_scores(f"{base}?dates={miesiac(0)}", team, "soccer")
+        if result is None:
+            return None
+        if not result.get("last"):
+            prev = self._fetch_scores(f"{base}?dates={miesiac(-1)}", team, "soccer")
+            if prev and prev.get("last"):
+                result["last"] = prev["last"]
+        if not result.get("next"):
+            nxt = self._fetch_scores(f"{base}?dates={miesiac(1)}", team, "soccer")
+            if nxt and nxt.get("next"):
+                result["next"] = nxt["next"]
         return result
 
     def _fetch_scores_with_history(self, base_url: str, team_name: str, sport: str) -> Optional[dict]:
@@ -557,6 +729,7 @@ class Sports:
                     "opp":        opp_name,
                     "home":       our_home,
                     "date":       date_str,
+                    "ts":         _iso_to_ts(date_str),
                     "won":        None,
                     "scorers":    [],
                     "game_clock": ev.get("status", {}).get("type", {}).get("shortDetail", ""),
@@ -607,6 +780,15 @@ class Sports:
     @property
     def is_disabled(self) -> bool:
         return not self._enabled
+
+
+def _iso_to_ts(date_str: str) -> Optional[float]:
+    """Data ISO z ESPN (np. 2026-12-18T20:00Z) → epoch; None gdy nie da się sparsować."""
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(date_str.replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return None
 
 
 def _fmt_time(ts: float) -> str:

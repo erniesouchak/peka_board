@@ -1,0 +1,4 @@
+# PEKA Board – wymagania do testów (poza produkcją)
+-r requirements.txt
+pytest>=8
+httpx>=0.27

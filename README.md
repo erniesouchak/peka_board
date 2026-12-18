@@ -13,7 +13,7 @@ Konfigurowalny dashboard domowy (à la Home Assistant) na Raspberry Pi 5, wyświ
 - **Odjazdy ZTM Poznań** (`transit`) — dane GTFS statyczne + GTFS-RT (live, opóźnienia), z fallbackiem na `peka.poznan.pl/vm`
 - **Pogoda** (`weather`) — aktualna + prognoza (Open-Meteo, bez klucza API)
 - **Kalendarz** (`calendar`) — iCal (Google Calendar, Apple Calendar, Synology, inne)
-- **Zdjęcia** (`photos`) — dwa źródła: folder lokalny lub lista URL-i
+- **Zdjęcia** (`photos`) — dwa źródła: folder lokalny (razem z podfolderami; wpisy zaczynające się od `.`, `@`, `#` są pomijane, lista odświeżana co 10 min) lub lista URL-i
 - **Wywóz odpadów** (`waste`) — harmonogram KOM-LUB Luboń (kom-lub.com.pl)
 - **Sport** (`sports`) — wyniki NFL, MLB i lig piłkarskich (nieoficjalne API ESPN)
 - **Zegar** (`clock`)
@@ -52,6 +52,7 @@ Konfiguracja to dwa pliki JSON (oba gitignorowane, przykłady w `*.example`):
 ```json
 {
   "config_password": "zmien_to_haslo",
+  "kiosk_ips": [],
   "photos": {
     "source":              "local_folder",
     "photo_interval_min":  5,
@@ -87,6 +88,7 @@ Konfiguracja to dwa pliki JSON (oba gitignorowane, przykłady w `*.example`):
 ```
 
 - `config_password` — hasło HTTP Basic do `/config-page` i endpointów zapisujących konfigurację
+- `kiosk_ips` — opcjonalna lista adresów IP lub sieci CIDR (np. `["192.168.1.50", "192.168.1.0/24"]`). Wpisz tu adres urządzenia z kioskiem (np. Raspberry Pi z keypadem). Gdy lista jest ustawiona, `/light`, `/dark`, `/set-theme` i `POST /api/active-board` są przyjmowane tylko z tych adresów, z localhost albo po podaniu hasła (przeglądarka zapyta o nie przy `/light`, `/dark`, `/set-theme`; zmiana tablicy z innego adresu jest po cichu odrzucana). Pusta lista lub brak pola = bez ograniczeń. Nieprawidłowe wpisy są pomijane z ostrzeżeniem w logu. Adres klienta to adres połączenia TCP — nagłówki typu `X-Forwarded-For` są ignorowane, więc za reverse proxy każdy klient wygląda jak proxy i to ustawienie nie zadziała. Ustawisz je też w zakładce Ustawienia → Bezpieczeństwo.
 - `photos.source` — `local_folder` (domyślnie) lub `url_list`
 - `theme` — godziny automatycznego przełączania na motyw ciemny (od 21:00 do 7:00)
 
@@ -94,7 +96,7 @@ Dostęp do `/config-page` chroni HTTP Basic auth — login `peka`, hasło z `con
 
 ### boards.json — układ boardów i widgetów
 
-Definiuje boardy i pozycje widgetów na siatce (przykład w `boards.json.example`). Nie trzeba edytować go ręcznie — układ konfiguruje się w edytorze webowym na `http://localhost:8080/config-page` (tam też przystanki/bollardy dla widgetu `transit`).
+Definiuje boardy i pozycje widgetów na siatce (przykład w `boards.json.example`). Pole `active` to tablica domyślna po starcie; bieżąca tablica (przełączana klawiaturą / `POST /api/active-board`) jest trzymana tylko w pamięci i nie jest zapisywana na dysk. Nie trzeba edytować go ręcznie — układ konfiguruje się w edytorze webowym na `http://localhost:8080/config-page` (tam też przystanki/bollardy dla widgetu `transit`).
 
 ## Uruchomienie
 
@@ -206,9 +208,21 @@ journalctl -u pekaboard --since today
 journalctl -u pekaboard -n 100
 ```
 
+## Testy
+
+Testy nie są potrzebne na tablicy — uruchamia się je na komputerze, na którym zmieniasz kod:
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+Testy nie łączą się z siecią i nie dotykają plików konfiguracji ani pamięci podręcznych — każdy działa w pustym katalogu tymczasowym.
+
 ## Licencje i źródła danych
 
 - Ikony pogody: [amCharts Animated Weather Icons](https://www.amcharts.com/free-animated-svg-weather-icons/) (CC BY 4.0)
+- Ikony interfejsu: [Font Awesome Free 6.5.1](https://fontawesome.com) — kopia lokalna w `static/vendor/fontawesome/` (ikony CC BY 4.0, czcionka SIL OFL 1.1; pełna treść w `LICENSE.txt` obok)
 - Dane GTFS: ZTM Poznań
 - Pogoda: Open-Meteo (CC BY 4.0)
 - Wyniki sportowe: nieoficjalne API ESPN

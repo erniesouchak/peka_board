@@ -7,3 +7,5 @@ jinja2>=3.1
 gtfs-realtime-bindings>=2.0
 protobuf>=7.35
 beautifulsoup4>=4.15
+icalendar>=6.1
+recurring-ical-events>=3.8

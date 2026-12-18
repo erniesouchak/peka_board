@@ -18,6 +18,33 @@
   --early:     #27ae60;
   --font-mono: "Consolas", "Courier New", monospace;
   --font-ui:   "Segoe UI", system-ui, sans-serif;
+
+  /* Kolory komponentów tablicy zależne od motywu (wersje jasne: [data-theme="light"]) */
+  --clock-time-fg:    var(--gold);
+  --clock-date-fg:    var(--text);
+  --tile-header-fg:   #a0b0cc;
+  --bollard-symbol-fg:#7f9bc4;
+  --weather-text-fg:  #a0b4cc;   /* opis pogody, opis prognozy */
+  --t-min-fg:         #7090aa;
+  --statusbar-fg:     #8899bb;
+  --dep-head-fg:      #8fa1c0;
+  --dep-sched-fg:     #d0e4ff;
+  --dep-direction-fg: #c8d8ee;
+  --dep-current-fg:   #7090aa;
+  --dep-real-fg:      var(--dim);
+  --min-scheduled-fg: #8292b2;
+  --min-arriving-fg:  var(--gold);
+  --min-onboard-fg:   var(--red);
+  --icon-ac-on:       #7dd3fc;
+  --date-label-fg:    var(--dim); /* etykiety dat: kalendarz, odpady */
+  --waste-item-fg:    var(--text);
+  --cal-today-bg:     rgba(245,166,35,0.12);
+  --stale-fg:         #c9a24d;   /* "dane z 12:26" w nagłówku — 7,4:1 na --bg4 */
+  --fit-count-fg:     var(--dim);/* "+N" w nagłówku — 6,2:1 na --bg4 */
+  --rt-badge-fg:      var(--dim);/* plakietka przy symbolu słupka, na --sep */
+  --btn-big-bg:       #1a3a6a;   /* przycisk na ekranie „brak tablic” */
+  --btn-big-bg-hover: #2a4a8a;
+  --btn-big-fg:       var(--text);
 }
 
 /* Motyw jasny */
@@ -35,7 +62,39 @@
   --dim:       #655c4e;
   --late:      #a93024;
   --early:     #156a31;
+
+  --clock-time-fg:    #5a3e00;
+  --clock-date-fg:    #2a1a00;
+  --tile-header-fg:   #3a2e00;
+  --bollard-symbol-fg:#5a4a00;
+  --weather-text-fg:  #3a3020;
+  --t-min-fg:         #6a5a30;
+  --statusbar-fg:     #5a5040;
+  --dep-head-fg:      #4f4320;
+  --dep-sched-fg:     #1a1a1a;
+  --dep-direction-fg: #1a1a1a;
+  --dep-current-fg:   #4a3a10;
+  --dep-real-fg:      #3a3020;
+  --min-scheduled-fg: #5a5040;
+  --min-arriving-fg:  var(--gold);
+  --min-onboard-fg:   var(--red);
+  --icon-ac-on:       var(--blue);
+  --date-label-fg:    #6b5c35;
+  --waste-item-fg:    #3a3020;
+  --cal-today-bg:     rgba(184,134,11,0.10);
+  --stale-fg:         #7a4f00;   /* 5,0:1 na --bg4 */
+  --fit-count-fg:     var(--dim);/* 4,6:1 na --bg4 */
+  --rt-badge-fg:      #453d30;   /* 5,9:1 na --sep (--dim dawało 3,7:1) */
+  --btn-big-bg:       #1a5276;
+  --btn-big-bg-hover: #154360;
+  --btn-big-fg:       #ffffff;   /* 8,4:1 na --btn-big-bg */
 }
+
+/* Skalowanie tablicy — tylko strona tablicy (<html class="board-page">, nie konfiguracja).
+   1rem = 16px przy 1920×1080; przy innych rozdzielczościach proporcjonalnie, ograniczone
+   i wysokością (1080/67,5), i szerokością (1920/120) — na ekranach nie-16:9 liczy się
+   węższy wymiar, więc nic nie wystaje poza kafelki. Wszystkie rozmiary tablicy są w rem. */
+html.board-page { font-size: clamp(8px, min(calc(100vh / 67.5), calc(100vw / 120)), 48px); }
 
 html, body {
   width: 100%; height: 100%;
@@ -50,12 +109,12 @@ html, body {
    od rozdzielczości (QHD 1440p ↔ FHD 1080p, oba 16:9, bez ręcznej korekty).
    GRID_ROWS=16 musi być spójne ze stałą w edytorze (config.html). */
 .board-root {
-  --row-h: 80px;  /* używane TYLKO w trybie mobilnym (min-height kafelków) */
+  --row-h: 5rem;  /* używane TYLKO w trybie mobilnym (min-height kafelków) */
   display: grid;
   grid-template-columns: repeat(12, 1fr);
   grid-template-rows: repeat(16, minmax(0, 1fr));
-  gap: 8px;
-  padding: 8px 8px 34px 8px;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 2.125rem 0.5rem;
   height: 100vh;
   width: 100vw;
   box-sizing: border-box;
@@ -84,7 +143,7 @@ html, body {
 .tile {
   background: var(--bg2);
   border: 1px solid var(--sep);
-  border-radius: 10px;
+  border-radius: 0.625rem;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -105,29 +164,66 @@ html, body {
 .tile-header {
   background: var(--bg4);
   border-bottom: 1px solid var(--sep);
-  padding: 6px 12px;
+  padding: 0.375rem 0.75rem;
   font-size: 0.78rem;
   font-weight: bold;
-  color: var(--dim);
+  color: var(--tile-header-fg);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.03125rem;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
+}
+
+/* Tytuł nie zawija się ani nie skacze po pojawieniu się znaczników po prawej —
+   w wąskim kafelku co najwyżej skraca się wielokropkiem */
+.hdr-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Prawa strona nagłówka (kafelki z nagłówkiem i nagłówek odjazdów): znacznik
+   nieaktualnych danych + licznik ukrytych pozycji "+N" (app.js: setHdrItem) */
+.hdr-end {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  font-weight: normal;
+  letter-spacing: 0;
+  line-height: 1;
+  text-transform: none;
+  white-space: nowrap;
+}
+.data-stale {
+  color: var(--stale-fg);
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.fit-count {
+  color: var(--fit-count-fg);
+  font-family: var(--font-mono);
+  font-weight: bold;
 }
 
 /* Zegar */
 .tile-clock {
   background: var(--bg2);
   border: 1px solid var(--sep);
-  border-radius: 10px;
-  padding: 20px 16px;
+  border-radius: 0.625rem;
+  padding: 1rem;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
+  gap: 0.375rem;
+  flex: 0 0 auto;
+  container-type: inline-size;
 }
 
 /* Kalendarz — wypełnia resztę lewej kolumny */
@@ -141,29 +237,13 @@ html, body {
 .calendar-body {
   flex: 1;
   overflow-y: auto;
-  padding: 8px;
+  padding: 0.5rem;
   scrollbar-width: thin;
-}
-
-/* Home Assistant — górna część środkowej kolumny */
-.tile-ha {
-  flex: 0 0 auto;
-  min-height: 120px;
-}
-
-.ha-body {
-  padding: 10px;
-}
-
-/* Zdjęcie — wypełnia środek środkowej kolumny */
-.tile-photo {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
+  scrollbar-color: var(--sep) var(--bg2);
 }
 
 .photo-body {
+  position: relative;
   flex: 1;
   display: flex;
   align-items: center;
@@ -171,20 +251,30 @@ html, body {
   overflow: hidden;
 }
 
+/* Zdjęcia leżą jedno na drugim: nowe (załadowane i zdekodowane poza ekranem) wpływa
+   z opacity 0 nad stare, które app.js usuwa po przejściu */
 .photo-body img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  opacity: 1;
+  transition: opacity 0.6s ease;
+}
+.photo-body img.photo-enter { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .photo-body img { transition: none; }
 }
 
 /* Wywóz odpadów — dolna część środkowej kolumny */
 .tile-waste {
   flex: 0 0 auto;
-  min-height: 80px;
+  min-height: 5rem;
 }
 
 .waste-body {
-  padding: 8px 12px;
+  padding: 0.5rem 0.75rem;
 }
 
 /* Placeholder */
@@ -192,7 +282,7 @@ html, body {
   color: var(--dim);
   font-size: 0.85rem;
   text-align: center;
-  padding: 20px;
+  padding: 1.25rem;
 }
 
 .clock-body {
@@ -200,8 +290,8 @@ html, body {
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 8px;
-  padding: 16px;
+  gap: 0.5rem;
+  padding: 1rem;
   overflow: hidden;
 }
 
@@ -209,19 +299,18 @@ html, body {
   font-family: var(--font-mono);
   font-size: clamp(1.6rem, 6cqw, 3rem);
   font-weight: bold;
-  color: var(--gold);
-  letter-spacing: 2px;
+  color: var(--clock-time-fg);
+  letter-spacing: 0.125rem;
 }
 
 .clock-date {
   font-size: clamp(0.7rem, 2.4cqw, 0.95rem);
-  color: var(--text);
+  color: var(--clock-date-fg);
   text-align: center;
 }
 
 /* Kafelek odjazdów (encja transit) — nagłówek + treść wypełniają kafelek */
 .tile-transit { container-type: inline-size; }
-.tile-clock   { container-type: inline-size; }
 
 .dep-wrap {
   display: flex;
@@ -233,10 +322,10 @@ html, body {
 
 .bollard-header {
   background: var(--bg4);
-  padding: 6px 14px;
+  padding: 0.375rem 0.875rem;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.625rem;
   border-bottom: 1px solid var(--sep);
 }
 
@@ -245,29 +334,33 @@ html, body {
   font-weight: bold;
   color: var(--blue);
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bollard-rt-badge {
   background: var(--sep);
-  color: var(--dim);
+  color: var(--rt-badge-fg);
   font-size: 0.6rem;
   font-weight: bold;
-  padding: 2px 5px;
-  border-radius: 3px;
+  padding: 0.125rem 0.3125rem;
+  border-radius: 0.1875rem;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.01875rem;
 }
 
 .bollard-symbol {
   font-family: var(--font-mono);
   font-size: 0.72rem;
-  color: var(--dim);
+  color: var(--bollard-symbol-fg);
 }
 
 /* col: LINIA | GODZ.ROZK | KIERUNEK | GDZIE JEST | ZA(min) | GODZ.RZECZ | OPÓŹN | POJAZD+IKONY */
 .dep-grid {
   display: grid;
-  grid-template-columns: 48px 72px minmax(0,1fr) minmax(0,1fr) 90px 68px 62px 130px;
+  grid-template-columns: 3rem 4.5rem minmax(0,1fr) minmax(0,1fr) 5.625rem 4.25rem 3.875rem 8.125rem;
   align-items: center;
   width: 100%;
 }
@@ -279,22 +372,26 @@ html, body {
   white-space: nowrap;
 }
 
-.dep-header { background: var(--sep); padding: 4px 0; }
+.dep-header { background: var(--sep); padding: 0.25rem 0; }
 
 .dep-header .dep-grid span {
   font-size: 0.7rem;
   font-weight: bold;
-  color: var(--dim);
+  color: var(--dep-head-fg);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.01875rem;
   text-align: center;
-  padding: 0 3px;
+  padding: 0 0.1875rem;
 }
 
 .dep-header .dep-grid span:nth-child(2) {
   text-align: left;
-  padding-left: 8px;
+  padding-left: 0.5rem;
 }
+
+/* Nagłówki „Kierunek" i „Gdzie jest" — wyrównane do lewej, z wcięciem jak komórki wierszy */
+.dep-header .dep-grid .dep-h-dir { text-align: left; padding-left: 0.5rem; }
+.dep-header .dep-grid .dep-h-cur { text-align: left; padding-left: 0.375rem; }
 
 .dep-body {
   flex: 1;
@@ -303,16 +400,19 @@ html, body {
   min-height: 0;
 }
 
+/* Minimalna czytelna wysokość wiersza = największa czcionka wiersza (.dep-sched, 1,15rem)
+   × interlinia ≈1,2 + 0,375rem oddechu; app.js (fitBody) czyta ją z min-height i na tej
+   podstawie liczy, ile wierszy mieści się w kafelku. */
 .dep-row {
   flex: 1 1 0;
-  min-height: 28px;
+  min-height: 1.75rem;
   border-bottom: 1px solid var(--sep);
   display: flex;
   align-items: center;
   box-sizing: border-box;
 }
 
-.dep-row:last-child { border-bottom: none; }
+.dep-row:last-child, .dep-row.fit-last { border-bottom: none; }
 .dep-row:nth-child(odd)  { background: var(--bg3); }
 .dep-row:nth-child(even) { background: var(--bg2); }
 
@@ -328,8 +428,8 @@ html, body {
 .dep-veh-cell {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding-left: 4px;
+  gap: 0.3125rem;
+  padding-left: 0.25rem;
   overflow: visible;  /* ikony mogą wychodzić */
   white-space: nowrap;
 }
@@ -337,7 +437,7 @@ html, body {
 .dep-veh-num {
   font-family: var(--font-mono);
   font-size: 0.78rem;
-  min-width: 34px;
+  min-width: 2.125rem;
 }
 .dep-veh-num.live   { color: var(--green); }
 .dep-veh-num.nodata { color: var(--dim);   }
@@ -360,24 +460,16 @@ html, body {
 .icon-ac {
   font-size: 0.9rem;
 }
-.icon-ac.active { color: #7dd3fc; }  /* jasnoniebieski */
+.icon-ac.active { color: var(--icon-ac-on); }  /* jasnoniebieski */
 .icon-ac.none   { color: var(--dim); opacity: 0.25; }
 
 .dep-direction {
   font-size: 0.85rem;
-  color: var(--text);
-  padding-left: 8px;
+  color: var(--dep-direction-fg);
+  padding-left: 0.5rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.dep-line-badge {
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  font-weight: bold;
-  color: var(--gold);
-  margin-right: 2px;
 }
 
 /* Godzina rozkładowa — wyraźna, jasna */
@@ -385,9 +477,9 @@ html, body {
   font-family: var(--font-mono);
   font-size: 1.15rem;
   font-weight: bold;
-  color: #d0e4ff;
+  color: var(--dep-sched-fg);
   text-align: center;
-  letter-spacing: 1px;
+  letter-spacing: 0.0625rem;
 }
 
 /* Za ile minut */
@@ -397,29 +489,30 @@ html, body {
   font-weight: bold;
   text-align: center;
   white-space: nowrap;
-  padding: 0 4px;
+  padding: 0 0.25rem;
 }
 .dep-minutes.realtime  { color: var(--green); }
-.dep-minutes.scheduled { color: #8292b2;      }
-.dep-minutes.arriving  { color: var(--gold);  }
-.dep-minutes.onboard   { color: var(--red);   }
+.dep-minutes.scheduled { color: var(--min-scheduled-fg); }
+.dep-minutes.arriving  { color: var(--min-arriving-fg);  }
+.dep-minutes.onboard   { color: var(--min-onboard-fg);   }
 
 /* Gdzie jest pojazd */
 .dep-current {
   font-size: 0.78rem;
-  padding-left: 6px;
+  padding-left: 0.375rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: bold;
+  color: var(--dep-current-fg);
 }
-.dep-current.live { color: var(--green); }
+.dep-current.live { color: var(--blue); }
 
 /* Godzina rzeczywista */
 .dep-real {
   font-family: var(--font-mono);
   font-size: 0.88rem;
-  color: var(--dim);
+  color: var(--dep-real-fg);
   text-align: center;
 }
 .dep-real.realtime { color: var(--green); }
@@ -435,30 +528,8 @@ html, body {
 .dep-delay.ontime { color: var(--dim);   }
 .dep-delay.nodata { color: transparent;  }
 
-/* Pojazd */
-.dep-vehicle {
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  color: var(--dim);
-  text-align: center;
-}
-.dep-vehicle.live { color: var(--green); }
-
-/* Ikony */
-.dep-icons {
-  display: flex;
-  gap: 4px;
-  justify-content: center;
-}
-
-.icon-badge {
-  font-size: 0.9rem;
-  opacity: 0.15;
-}
-.icon-badge.active { opacity: 1; }
-
 .dep-empty {
-  padding: 14px;
+  padding: 0.875rem;
   text-align: center;
   color: var(--dim);
   font-size: 0.82rem;
@@ -468,15 +539,15 @@ html, body {
 .statusbar {
   position: fixed;
   bottom: 0; left: 0; right: 0;
-  height: 28px;
+  height: 1.75rem;
   background: var(--bg2);
   border-top: 1px solid var(--sep);
   display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 0 14px;
+  gap: 1.25rem;
+  padding: 0 0.875rem;
   font-size: 0.72rem;
-  color: var(--dim);
+  color: var(--statusbar-fg);
   z-index: 100;
 }
 
@@ -489,7 +560,7 @@ html, body {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.625rem;
 }
 
 .sb-board { color: var(--gold); font-weight: bold; }
@@ -504,19 +575,19 @@ html, body {
 
 .setup-box {
   background: var(--bg2); border: 1px solid var(--sep);
-  border-radius: 14px; padding: 40px 48px;
-  text-align: center; max-width: 420px;
+  border-radius: 0.875rem; padding: 2.5rem 3rem;
+  text-align: center; max-width: 26.25rem;
 }
 
-.setup-box h2 { font-size: 1.4rem; color: var(--gold); margin-bottom: 12px; }
-.setup-box p  { color: var(--dim); margin-bottom: 24px; }
+.setup-box h2 { font-size: 1.4rem; color: var(--gold); margin-bottom: 0.75rem; }
+.setup-box p  { color: var(--dim); margin-bottom: 1.5rem; }
 
 .btn-big {
-  display: inline-block; background: #1a3a6a; color: var(--text);
-  border: none; border-radius: 8px; padding: 12px 28px;
+  display: inline-block; background: var(--btn-big-bg); color: var(--btn-big-fg);
+  border: none; border-radius: 0.5rem; padding: 0.75rem 1.75rem;
   font-size: 1rem; cursor: pointer; text-decoration: none;
 }
-.btn-big:hover { background: #2a4a8a; }
+.btn-big:hover { background: var(--btn-big-bg-hover); }
 
 /* ── Konfiguracja ─────────────────────────────────────────────────────────── */
 body.config-body { overflow: auto; height: auto; }
@@ -538,80 +609,10 @@ body.config-body { overflow: auto; height: auto; }
 .btn-back  { color: var(--dim); text-decoration: none; font-size: 0.9rem; }
 .btn-back:hover { color: var(--text); }
 
-.config-main {
-  display: grid; grid-template-columns: 1fr 32px 1fr;
-  gap: 12px; background: var(--bg2); border: 1px solid var(--sep);
-  border-radius: 10px; padding: 16px; flex: 1;
-}
-
-.cfg-arrow {
-  display: flex; align-items: center;
-  justify-content: center; font-size: 1.5rem; color: var(--dim);
-}
-
-.cfg-left, .cfg-right { display: flex; flex-direction: column; gap: 6px; }
-
 .cfg-section-title {
   font-size: 0.75rem; font-weight: bold; color: var(--dim);
   text-transform: uppercase; letter-spacing: 0.5px;
   display: flex; align-items: center; justify-content: space-between;
-}
-
-.cfg-count { font-size: 0.85rem; color: var(--gold); font-weight: bold; }
-
-.cfg-search-row { display: flex; gap: 8px; align-items: center; }
-
-.cfg-search-row input {
-  flex: 1; background: var(--bg3); border: 1px solid var(--sep);
-  border-radius: 6px; color: var(--text); font-size: 0.95rem;
-  padding: 7px 10px; outline: none;
-}
-.cfg-search-row input:focus { border-color: var(--gold); }
-
-.cfg-list-wrap {
-  background: var(--bg3); border: 1px solid var(--sep);
-  border-radius: 6px; height: 150px; overflow-y: auto;
-  scrollbar-width: thin; scrollbar-color: var(--sep) var(--bg3);
-}
-
-.cfg-list-selected-wrap { height: 240px; }
-
-.cfg-list { list-style: none; }
-
-.cfg-list li {
-  padding: 6px 10px; font-size: 0.85rem; cursor: pointer;
-  border-bottom: 1px solid var(--sep);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-
-.cfg-list li:hover  { background: var(--sep); }
-.cfg-list li.active { background: #1a3a6a; color: var(--text); }
-.cfg-list li.cfg-empty { color: var(--dim); cursor: default; }
-
-/* Bollard z tooltipem */
-.boll-item {
-  position: relative; cursor: pointer;
-  padding: 6px 10px; font-size: 0.85rem;
-  border-bottom: 1px solid var(--sep);
-}
-.boll-item:hover { background: var(--sep); }
-.boll-item.active { background: #1a3a6a; }
-
-.boll-tooltip {
-  display: none;
-  position: absolute; left: 0; top: 100%;
-  z-index: 50; background: #0d1830;
-  border: 1px solid var(--blue); border-radius: 6px;
-  padding: 8px 12px; font-size: 0.78rem; color: var(--text);
-  white-space: nowrap; box-shadow: 0 4px 16px rgba(0,0,0,0.6);
-  min-width: 240px;
-}
-
-.boll-item:hover .boll-tooltip { display: block; }
-
-.boll-lines-title {
-  font-size: 0.68rem; color: var(--dim);
-  margin-bottom: 4px; text-transform: uppercase;
 }
 
 .boll-line-badge {
@@ -621,34 +622,16 @@ body.config-body { overflow: auto; height: auto; }
   color: var(--gold);
 }
 
-.cfg-move-row {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
-}
-
-.btn-add, .btn-move, .btn-remove, .btn-save {
+.btn-remove, .btn-save {
   border: none; border-radius: 6px;
   cursor: pointer; font-size: 0.9rem; padding: 7px 12px;
 }
-.btn-add    { background: #1a3a6a; color: var(--text); }
-.btn-move   { background: var(--sep); color: var(--dim); }
 .btn-remove { background: #2a1010; color: #e88; }
 .btn-save   { background: #1a4a1a; color: var(--green);
               font-size: 1rem; padding: 10px 24px; }
 
-.btn-add:hover    { background: #2a4a8a; }
-.btn-move:hover   { background: #243050; color: var(--text); }
 .btn-remove:hover { background: #3a1818; }
 .btn-save:hover   { background: #2a5a2a; color: var(--text); }
-
-.cfg-limits {
-  background: var(--bg2); border: 1px solid var(--sep);
-  border-radius: 10px; padding: 10px 20px; margin-top: 8px;
-}
-.cfg-limits-row {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  font-size: 0.82rem; color: var(--dim);
-}
-.cfg-limits-row label { color: var(--text); }
 
 .cfg-footer {
   background: var(--bg2); border: 1px solid var(--sep);
@@ -657,100 +640,8 @@ body.config-body { overflow: auto; height: auto; }
 }
 
 .cfg-msg { font-size: 0.85rem; color: var(--text); }
-.spinner.hidden { display: none; }
 
-/* ── Bollard cards w konfiguracji ─────────────────────────────────────────── */
-.cfg-bollard-wrap {
-  height: 200px;
-  overflow-y: auto;
-  background: var(--bg3);
-  border: 1px solid var(--sep);
-  border-radius: 6px;
-}
-
-.boll-card {
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--sep);
-  cursor: pointer;
-}
-.boll-card:hover  { background: var(--sep); }
-.boll-card.active { background: #1a3a6a; }
-
-.boll-card-header {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 3px;
-}
-.boll-card-symbol {
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-  color: var(--gold);
-  font-weight: bold;
-}
-.boll-card-dir {
-  font-size: 0.85rem;
-  color: var(--text);
-}
-.boll-card-lines {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-}
-
-/* ── Selected bollard cards ───────────────────────────────────────────────── */
-.cfg-selected-wrap {
-  background: var(--bg3);
-  border: 1px solid var(--sep);
-  border-radius: 6px;
-  min-height: 80px;
-  max-height: 320px;
-  overflow-y: auto;
-}
-
-.sel-card {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--sep);
-  cursor: pointer;
-}
-.sel-card:hover  { background: var(--sep); }
-.sel-card.active { background: #1a3a6a; }
-
-.sel-card-main {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 5px;
-}
-.sel-card-num    { font-size: 0.8rem; color: var(--dim); min-width: 18px; }
-.sel-card-label  { font-size: 0.88rem; color: var(--text); flex: 1; }
-.sel-card-symbol { font-family: var(--font-mono); font-size: 0.75rem; color: var(--dim); }
-
-.sel-card-rows {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.btn-rows {
-  background: var(--sep);
-  border: none;
-  color: var(--text);
-  width: 24px; height: 24px;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 1rem;
-  line-height: 1;
-  display: flex; align-items: center; justify-content: center;
-}
-.btn-rows:hover { background: #243050; }
-
-.rows-val {
-  font-size: 0.82rem;
-  color: var(--gold);
-  min-width: 70px;
-}
-
+/* ── Linie przystanku w konfiguracji ──────────────────────────────────────── */
 .boll-line-row {
   display: flex;
   align-items: center;
@@ -763,41 +654,23 @@ body.config-body { overflow: auto; height: auto; }
   color: var(--dim);
 }
 
-/* ── Poprawki dla jasnego motywu ─────────────────────────────────────────── */
-[data-theme="light"] .clock-time { color: #5a3e00; }
-[data-theme="light"] .clock-date { color: #2a1a00; }
-[data-theme="light"] .clock-status { color: var(--dim); }
-[data-theme="light"] .dep-sched  { color: #1a1a1a; }
-[data-theme="light"] .dep-line   { color: var(--gold); }
-[data-theme="light"] .bollard-label { color: var(--blue); }
-[data-theme="light"] .boll-line-badge { color: var(--gold); background: var(--sep); }
-[data-theme="light"] .dep-veh-num.live { color: var(--green); }
-[data-theme="light"] .icon-wheelchair.full    { color: var(--green); }
-[data-theme="light"] .icon-wheelchair.partial { color: var(--gold); }
-[data-theme="light"] .icon-ac.active { color: var(--blue); }
-[data-theme="light"] .dep-minutes.realtime  { color: var(--green); }
-[data-theme="light"] .dep-minutes.scheduled { color: #5a5040; }
-[data-theme="light"] .dep-current.live { color: var(--green); }
-[data-theme="light"] .statusbar { border-top: 1px solid var(--sep); }
-[data-theme="light"] .btn-rows { background: var(--sep); color: var(--text); }
-
 /* ── Wywóz odpadów ────────────────────────────────────────────────────────── */
 .waste-day {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
+  gap: 0.5rem;
+  padding: 0.3125rem 0.625rem;
   border-bottom: 1px solid var(--sep);
   flex-wrap: wrap;
 }
 
-.waste-day:last-child { border-bottom: none; }
+.waste-day:last-child, .waste-day.fit-last { border-bottom: none; }
 
 .waste-day-label {
   font-size: 0.8rem;
   font-weight: bold;
-  color: var(--dim);
-  min-width: 60px;
+  color: var(--date-label-fg);
+  min-width: 3.75rem;
 }
 
 .waste-day-label.today    { color: var(--red);  }
@@ -805,7 +678,7 @@ body.config-body { overflow: auto; height: auto; }
 
 .waste-icons {
   display: flex;
-  gap: 8px;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 
@@ -813,41 +686,29 @@ body.config-body { overflow: auto; height: auto; }
   font-size: 0.8rem;
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 0.1875rem;
 }
 
 .waste-item-label {
   font-size: 0.75rem;
-  color: var(--text);
+  color: var(--waste-item-fg);
   opacity: 0.8;
 }
 
 .waste-ok {
-  padding: 10px;
+  padding: 0.625rem;
   color: var(--green);
   font-size: 0.82rem;
   text-align: center;
 }
 
 /* ── Pogoda ───────────────────────────────────────────────────────────────── */
-.weather-current {
-  width: 100%;
-  margin-top: 10px;
-  border-top: 1px solid var(--sep);
-  padding-top: 10px;
-}
-
 .weather-main {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  margin-bottom: 4px;
-}
-
-.weather-icon {
-  font-size: 2rem;
-  color: var(--gold);
+  gap: 0.625rem;
+  margin-bottom: 0.25rem;
 }
 
 .weather-temp {
@@ -859,27 +720,27 @@ body.config-body { overflow: auto; height: auto; }
 
 .weather-details {
   font-size: 0.75rem;
-  color: var(--dim);
+  color: var(--weather-text-fg);
   text-align: center;
   line-height: 1.6;
 }
 
 .weather-forecast {
   width: 100%;
-  margin-top: 10px;
+  margin-top: 0.625rem;
   border-top: 1px solid var(--sep);
-  padding-top: 8px;
+  padding-top: 0.5rem;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0.25rem;
 }
 
 .forecast-day {
   display: grid;
-  grid-template-columns: 110px 1fr 24px 56px;
+  grid-template-columns: 6.875rem 1fr 1.5rem 3.5rem;
   align-items: center;
-  gap: 4px;
-  padding: 2px 4px;
+  gap: 0.25rem;
+  padding: 0.125rem 0.25rem;
   font-size: 0.78rem;
 }
 
@@ -887,26 +748,18 @@ body.config-body { overflow: auto; height: auto; }
   color: var(--dim);
   font-weight: bold;
 }
-.hourly-label {}
 .weather-hourly-sep {
   border-top: 1px solid var(--sep);
-  margin: 4px 0;
+  margin: 0.25rem 0;
 }
 
 .forecast-desc {
-  color: var(--text);
+  color: var(--weather-text-fg);
   font-size: 0.72rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-.forecast-icon {
-  color: var(--gold);
-  font-size: 0.85rem;
-  text-align: center;
-}
-
 .forecast-temps {
   font-family: var(--font-mono);
   font-size: 0.75rem;
@@ -915,11 +768,7 @@ body.config-body { overflow: auto; height: auto; }
 }
 
 .t-max { color: var(--text); font-weight: bold; }
-.t-min { color: var(--dim); }
-
-/* Jasny motyw */
-[data-theme="light"] .weather-icon  { color: var(--gold); }
-[data-theme="light"] .forecast-icon { color: var(--gold); }
+.t-min { color: var(--t-min-fg); }
 
 /* ── Kafelek pogody (środkowa kolumna) ────────────────────────────────────── */
 .tile-weather {
@@ -929,47 +778,28 @@ body.config-body { overflow: auto; height: auto; }
 }
 
 .weather-tile-body {
-  padding: 10px;
-}
-
-/* Zegar bez pogody — mniejszy, kompaktowy */
-.tile-clock {
-  flex: 0 0 auto;
-  padding: 16px;
+  padding: 0.625rem;
 }
 
 /* ── Kalendarz ────────────────────────────────────────────────────────────── */
-.tile-calendar {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.calendar-body {
-  flex: 1;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--sep) var(--bg2);
-}
 
 .cal-event {
-  padding: 6px 10px;
+  padding: 0.375rem 0.625rem;
   border-bottom: 1px solid var(--sep);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0.125rem;
 }
 
-.cal-event:last-child { border-bottom: none; }
-.cal-event.cal-today  { background: rgba(245,166,35,0.08); }
+.cal-event:last-child, .cal-event.fit-last { border-bottom: none; }
+.cal-event.cal-today  { background: var(--cal-today-bg); border-left: 0.1875rem solid var(--gold); }
 
 .cal-date-label {
   font-size: 0.7rem;
   font-weight: bold;
-  color: var(--dim);
+  color: var(--date-label-fg);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.01875rem;
 }
 
 .cal-date-label.today    { color: var(--red);  }
@@ -980,7 +810,7 @@ body.config-body { overflow: auto; height: auto; }
 .cal-event-main {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 0.375rem;
 }
 
 .cal-time {
@@ -996,24 +826,17 @@ body.config-body { overflow: auto; height: auto; }
   line-height: 1.3;
 }
 
-/* Jasny motyw */
-[data-theme="light"] .cal-event.cal-today { background: rgba(184,134,11,0.08); }
-
 /* ── Pogoda — poziomy układ ───────────────────────────────────────────────── */
-.weather-tile-body {
-  padding: 10px;
-}
-
 .weather-split {
   display: flex;
   flex-direction: row;
-  gap: 12px;
+  gap: 0.75rem;
   align-items: flex-start;
 }
 
 .weather-left {
   flex: 0 0 auto;
-  padding-right: 12px;
+  padding-right: 0.75rem;
   border-right: 1px solid var(--sep);
 }
 
@@ -1022,143 +845,52 @@ body.config-body { overflow: auto; height: auto; }
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0.25rem;
 }
 
 /* ── amCharts SVG ikony pogody ────────────────────────────────────────────── */
 .weather-icon-svg {
-  width: 72px;
-  height: 72px;
+  width: 4.5rem;
+  height: 4.5rem;
   flex-shrink: 0;
 }
 
 .forecast-icon-svg {
-  width: 28px;
-  height: 28px;
+  width: 1.75rem;
+  height: 1.75rem;
   flex-shrink: 0;
 }
 
-.sb-attribution {
+.sb-attribution, .sb-ztm {
   font-size: 0.7rem;
   color: inherit;
 }
-.sb-attribution a {
+.sb-attribution a, .sb-ztm a {
   color: inherit;
   text-decoration: none;
 }
-.sb-attribution a:hover { opacity: 0.8; }
-
-.sb-ztm {
-  font-size: 0.7rem;
-  color: inherit;
-}
-.sb-ztm a {
-  color: inherit;
-  text-decoration: none;
-}
-.sb-ztm a:hover { opacity: 0.8; }
-
-/* ── Poprawki czytelności motywu ciemnego ─────────────────────────────────── */
-:root .tile-header                { color: #a0b0cc; }
-:root .bollard-symbol             { color: #7f9bc4; }
-:root .weather-details            { color: #a0b4cc; }
-:root .forecast-desc              { color: #a0b4cc; }
-:root .t-min                      { color: #7090aa; }
-:root .statusbar                  { color: #8899bb; }
-:root .dep-header .dep-grid span  { color: #8fa1c0; }
-:root .dep-direction              { color: #c8d8ee; }
-:root .dep-current                { color: #7090aa; }
-:root .dep-current.live           { color: var(--blue); }
-
-/* ── Poprawki czytelności motywu jasnego ──────────────────────────────────── */
-[data-theme="light"] .tile-header               { color: #3a2e00; }
-[data-theme="light"] .bollard-symbol            { color: #5a4a00; }
-[data-theme="light"] .weather-details           { color: #3a3020; }
-[data-theme="light"] .forecast-desc             { color: #3a3020; }
-[data-theme="light"] .t-min                     { color: #6a5a30; }
-[data-theme="light"] .statusbar                 { color: #5a5040; }
-[data-theme="light"] .dep-header .dep-grid span { color: #4f4320; }
-[data-theme="light"] .dep-direction             { color: #1a1a1a; }
-[data-theme="light"] .dep-current               { color: #4a3a10; }
-[data-theme="light"] .dep-sched                 { color: #1a1a1a; }
-[data-theme="light"] .dep-minutes               { color: #1a1a1a; }
-[data-theme="light"] .dep-real                  { color: #3a3020; }
-[data-theme="light"] .dep-real.realtime         { color: var(--green); }
-[data-theme="light"] .cal-date-label            { color: #6b5c35; }
-[data-theme="light"] .cal-date-label.today      { color: var(--red);  }
-[data-theme="light"] .cal-date-label.tomorrow   { color: var(--gold); }
-[data-theme="light"] .cal-date-label.soon       { color: var(--blue); }
-[data-theme="light"] .cal-date-label.holiday    { color: var(--red); font-weight: bold; }
-[data-theme="light"] .cal-summary               { color: #1a1a1a; }
-[data-theme="light"] .waste-day-label           { color: #6b5c35; }
-[data-theme="light"] .waste-day-label.today      { color: var(--red); }
-[data-theme="light"] .waste-day-label.tomorrow   { color: var(--gold); }
-[data-theme="light"] .waste-item-label           { color: #3a3020; }
-
-/* Kalendarz — tło dzisiejszego */
-:root .cal-event.cal-today                    { background: rgba(245,166,35,0.12); border-left: 3px solid var(--gold); }
-[data-theme="light"] .cal-event.cal-today     { background: rgba(184,134,11,0.10); border-left: 3px solid var(--gold); }
-
-
+.sb-attribution a:hover, .sb-ztm a:hover { opacity: 0.8; }
 
 /* cursor: none obsługuje labwc/hide-cursor */
 
-/* ── Prawa kolumna — bollardy + sport ────────────────────────────────────── */
-.col-right {
-  display: flex !important;
-  flex-direction: column;
-  gap: 6px;
-  min-height: 0;
-  height: 100%;
-  overflow: hidden;
-}
-
-.col-right-top {
-  flex: 11;
-  min-height: 0;
-  height: 100%;
-}
-
-.col-right-bottom {
-  flex: 9;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-/* ── Ukrycie widgetu sportu (sports disabled) ────────────────────────────── */
-.col-right.sports-hidden .col-right-top    { flex: 1 !important; }
-.col-right.sports-hidden .col-right-bottom { display: none !important; }
-
 /* ── Widget sportowy ─────────────────────────────────────────────────────── */
 .sports-body {
-  padding: 6px 8px;
+  padding: 0.375rem 0.5rem;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0.25rem;
   overflow-y: auto;
-  height: calc(100% - 30px);
+  height: calc(100% - 1.875rem);
 }
-/* Wiersze nie mogą się ściskać — przy nadmiarze treści przewija się cały kafelek */
+/* Wiersze nie mogą się ściskać — nadmiar odcina dopasowanie list (app.js: fitBody) */
 .sports-body > * { flex-shrink: 0; }
-
-.sport-row {
-  display: grid;
-  grid-template-columns: 120px 1fr 28px 28px 28px 28px 28px 32px;
-  align-items: center;
-  font-size: 0.75rem;
-  padding: 2px 0;
-  border-bottom: 1px solid var(--sep);
-  gap: 4px;
-}
-
-.sport-row:last-child { border-bottom: none; }
 
 .sport-league {
   font-size: 0.65rem;
   color: var(--dim);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
-  padding-top: 4px;
+  letter-spacing: 0.01875rem;
+  padding-top: 0.25rem;
   grid-column: 1 / -1;
 }
 
@@ -1170,46 +902,14 @@ body.config-body { overflow: auto; height: auto; }
   text-overflow: ellipsis;
 }
 
-.sport-rank {
-  font-family: var(--font-mono);
-  color: var(--gold);
-  font-size: 0.8rem;
-  text-align: right;
-}
-
-.sport-num {
-  font-family: var(--font-mono);
-  color: var(--dim);
-  text-align: center;
-  font-size: 0.72rem;
-}
-
-.sport-pts {
-  font-family: var(--font-mono);
-  color: var(--text);
-  font-weight: bold;
-  text-align: right;
-  font-size: 0.8rem;
-}
-
-/* NFL/MLB — wyniki */
-.sport-score {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--text);
-}
-
-.sport-score .win  { color: var(--green); }
-.sport-score .loss { color: var(--red); }
-
 .sport-highlight { color: var(--gold) !important; font-weight: bold; }
 
 /* ── Sport — uproszczony wiersz ──────────────────────────────────────────── */
 .sport-row-simple {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 3px 4px;
+  gap: 0.5rem;
+  padding: 0.1875rem 0.25rem;
   border-bottom: 1px solid var(--sep);
   font-size: 0.78rem;
 }
@@ -1233,11 +933,11 @@ body.config-body { overflow: auto; height: auto; }
 /* ── Wyniki meczów ────────────────────────────────────────────────────────── */
 .sport-game-row {
   font-size: 0.72rem;
-  padding: 1px 4px 1px 12px;
+  padding: 0.0625rem 0.25rem 0.0625rem 0.75rem;
   color: var(--dim);
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
   overflow: hidden;
 }
 
@@ -1258,7 +958,7 @@ body.config-body { overflow: auto; height: auto; }
 .sport-scorers-inline {
   font-size: 0.68rem;
   color: var(--dim);
-  margin-left: 6px;
+  margin-left: 0.375rem;
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1268,23 +968,27 @@ body.config-body { overflow: auto; height: auto; }
 .sport-scorer-ours { color: var(--green); }
 .sport-scorer-opp  { color: var(--red); }
 
+/* Pozycje listy, które nie mieszczą się w kafelku (app.js: fitBody). Reguła stoi po
+   regułach wierszy i ma tę samą specyficzność, więc bez !important wygrywa z ich display. */
+.fit-hide { display: none; }
+
 /* ═══════════════════════════════════════════════════════════════════════════════
    RESPONSYWNOŚĆ
    ═══════════════════════════════════════════════════════════════════════════════ */
 
 /* Wąski kafelek odjazdów — chowamy mniej istotne kolumny (Rzecz./Opóźn./Pojazd) */
-@container (max-width: 520px) {
+@container (max-width: 32.5rem) {  /* 520px przy 1rem = 16px */
   .dep-grid {
-    grid-template-columns: 40px 60px minmax(0,1fr) minmax(0,1fr) 70px;
+    grid-template-columns: 2.5rem 4.5rem minmax(0,1fr) minmax(0,1fr) 4.375rem;
   }
   .dep-real, .dep-delay, .dep-veh-cell,
   .dep-header .dep-grid span:nth-child(6),
   .dep-header .dep-grid span:nth-child(7),
   .dep-header .dep-grid span:nth-child(8) { display: none; }
 }
-@container (max-width: 340px) {
+@container (max-width: 21.25rem) {  /* 340px przy 1rem = 16px */
   .dep-grid {
-    grid-template-columns: 36px 1fr 60px;
+    grid-template-columns: 2.25rem 1fr 3.75rem;
   }
   .dep-sched, .dep-current,
   .dep-header .dep-grid span:nth-child(2),
@@ -1293,6 +997,7 @@ body.config-body { overflow: auto; height: auto; }
 
 /* Telefon / wąski ekran — siatka przepływa do jednej kolumny, kafelki stają w pionie */
 @media (max-width: 768px) {
+  html.board-page { font-size: 100%; }  /* telefon: bez skalowania, stałe rozmiary jak dotąd */
   html, body { overflow: auto; }
   .board-root {
     grid-template-columns: 1fr;
