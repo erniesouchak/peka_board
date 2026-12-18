@@ -11,4 +11,4 @@ weather_cache.json
 .claude/
 __pycache__/
 *.pyc
-.env
+.envsports_cache.json
