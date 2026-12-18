@@ -205,7 +205,7 @@
       "tile-navy": {
         "role": "neutral",
         "displayName": "Granat kafelka",
-        "canonical": "#0b1220",
+        "canonical": "#0d1526",
         "theme": "dark",
         "light": "#f8f4ec",
         "cssVar": "--bg2",
@@ -223,7 +223,7 @@
       "row-navy": {
         "role": "neutral",
         "displayName": "Granat wiersza",
-        "canonical": "#0f1724",
+        "canonical": "#111a2b",
         "theme": "dark",
         "light": "#f1ece3",
         "cssVar": "--bg3",
@@ -241,7 +241,7 @@
       "header-navy": {
         "role": "neutral",
         "displayName": "Granat nagłówka",
-        "canonical": "#0d1830",
+        "canonical": "#101c36",
         "theme": "dark",
         "light": "#ebe5da",
         "cssVar": "--bg4",
@@ -259,7 +259,7 @@
       "hairline-navy": {
         "role": "neutral",
         "displayName": "Granat linii",
-        "canonical": "#1a2540",
+        "canonical": "#1d2946",
         "theme": "dark",
         "light": "#d2cbbe",
         "cssVar": "--sep",
@@ -758,7 +758,7 @@
       "refersTo": "tile",
       "description": "Podstawowa jednostka tablicy: arkusz uniesiony nad podłożem (ramka 1px w trzech kolorach krawędzi, cień poziomu 2), narożniki 0.625rem, nagłówek z ikoną i tytułem wersalikami, pod nim treść.",
       "html": "<div class=\"ds-tile\"><div class=\"ds-tile-header\"><svg class=\"ds-ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M4 1h2v2h4V1h2v2h2v12H2V3h2V1zm-0 6v6h8V7H4z\"/></svg><span class=\"ds-hdr-title\">Kalendarz</span></div><div class=\"ds-tile-content\">Treść kafelka</div></div>",
-      "css": ".ds-tile { background: var(--bg2, #0b1220); border: 1px solid var(--tile-edge, #1a2540); border-top-color: var(--tile-edge-top, #2b3a5c); border-bottom-color: var(--tile-edge-bottom, #121b30); box-shadow: var(--shadow-2, 0 0.0625rem 0.125rem rgba(0,0,0,0.55), 0 0.375rem 0.875rem -0.1875rem rgba(0,0,0,0.7)); border-radius: 0.625rem; overflow: hidden; display: flex; flex-direction: column; width: 20rem; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); color: var(--text, #e8eef8); } .ds-tile-header { position: relative; z-index: 1; box-shadow: var(--shadow-1, 0 0.125rem 0.375rem -0.0625rem rgba(0,0,0,0.5)); background: var(--bg4, #0d1830); border-bottom: 1px solid var(--sep, #1a2540); padding: 0.375rem 0.75rem; font-size: 0.78rem; font-weight: bold; color: var(--tile-header-fg, #a0b0cc); text-transform: uppercase; letter-spacing: 0.03125rem; display: flex; align-items: center; gap: 0.375rem; } .ds-hdr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-ico { width: 1em; height: 1em; flex: 0 0 auto; } .ds-tile-content { padding: 1.25rem; font-size: 0.85rem; color: var(--dim, #8899bb); text-align: center; }"
+      "css": ".ds-tile { background: var(--bg2, #0d1526); border: 1px solid var(--tile-edge, #1d2946); border-top-color: var(--tile-edge-top, #2b3a5c); border-bottom-color: var(--tile-edge-bottom, #121b30); box-shadow: var(--shadow-2, 0 0.0625rem 0.125rem rgba(0,0,0,0.55), 0 0.375rem 0.875rem -0.1875rem rgba(0,0,0,0.7)); border-radius: 0.625rem; overflow: hidden; display: flex; flex-direction: column; width: 20rem; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); color: var(--text, #e8eef8); } .ds-tile-header { position: relative; z-index: 1; box-shadow: var(--shadow-1, 0 0.125rem 0.375rem -0.0625rem rgba(0,0,0,0.5)); background: var(--bg4, #101c36); border-bottom: 1px solid var(--sep, #1d2946); padding: 0.375rem 0.75rem; font-size: 0.78rem; font-weight: bold; color: var(--tile-header-fg, #a0b0cc); text-transform: uppercase; letter-spacing: 0.03125rem; display: flex; align-items: center; gap: 0.375rem; } .ds-hdr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-ico { width: 1em; height: 1em; flex: 0 0 auto; } .ds-tile-content { padding: 1.25rem; font-size: 0.85rem; color: var(--dim, #8899bb); text-align: center; }"
     },
     {
       "name": "Nagłówek kafelka ze znacznikami",
@@ -766,7 +766,7 @@
       "refersTo": "tile-header",
       "description": "Prawa strona nagłówka: znacznik nieaktualnych danych („dane z 12:26”) i licznik ukrytych pozycji „+N”; oba pojawiają się tylko wtedy, gdy są potrzebne.",
       "html": "<div class=\"ds-tile-header\"><svg class=\"ds-ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M4 1h2v2h4V1h2v2h2v12H2V3h2V1zm-0 6v6h8V7H4z\"/></svg><span class=\"ds-hdr-title\">Kalendarz</span><span class=\"ds-hdr-end\"><span class=\"ds-data-stale\"><svg class=\"ds-ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path fill=\"currentColor\" fill-rule=\"evenodd\" d=\"M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm-1 3h2v3.6l2.4 1.4-1 1.7L7 8.7V4z\"/></svg> dane z 12:26</span><span class=\"ds-fit-count\">+3</span></span></div>",
-      "css": ".ds-tile-header { background: var(--bg4, #0d1830); border: 1px solid var(--sep, #1a2540); padding: 0.375rem 0.75rem; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); font-size: 0.78rem; font-weight: bold; color: var(--tile-header-fg, #a0b0cc); text-transform: uppercase; letter-spacing: 0.03125rem; display: flex; align-items: center; gap: 0.375rem; width: 22rem; } .ds-hdr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-ico { width: 1em; height: 1em; flex: 0 0 auto; } .ds-hdr-end { margin-left: auto; flex: 0 0 auto; display: flex; align-items: center; gap: 0.5rem; font-weight: normal; letter-spacing: 0; line-height: 1; text-transform: none; white-space: nowrap; } .ds-data-stale { color: var(--stale-fg, #c9a24d); display: flex; align-items: center; gap: 0.25rem; } .ds-fit-count { color: var(--fit-count-fg, #8899bb); font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-weight: bold; }"
+      "css": ".ds-tile-header { background: var(--bg4, #101c36); border: 1px solid var(--sep, #1d2946); padding: 0.375rem 0.75rem; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); font-size: 0.78rem; font-weight: bold; color: var(--tile-header-fg, #a0b0cc); text-transform: uppercase; letter-spacing: 0.03125rem; display: flex; align-items: center; gap: 0.375rem; width: 22rem; } .ds-hdr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-ico { width: 1em; height: 1em; flex: 0 0 auto; } .ds-hdr-end { margin-left: auto; flex: 0 0 auto; display: flex; align-items: center; gap: 0.5rem; font-weight: normal; letter-spacing: 0; line-height: 1; text-transform: none; white-space: nowrap; } .ds-data-stale { color: var(--stale-fg, #c9a24d); display: flex; align-items: center; gap: 0.25rem; } .ds-fit-count { color: var(--fit-count-fg, #8899bb); font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-weight: bold; }"
     },
     {
       "name": "Wiersze odjazdów",
@@ -774,7 +774,7 @@
       "refersTo": "departure-row",
       "description": "Wiersze tabeli odjazdów: linia w bursztynie, godzina rozkładowa, kierunek, minuty w kolorze stanu (na żywo, z rozkładu). Tła naprzemienne.",
       "html": "<div class=\"ds-dep\"><div class=\"ds-dep-row\"><span class=\"ds-dep-line\">16</span><span class=\"ds-dep-sched\">12:34</span><span class=\"ds-dep-direction\">Os. Sobieskiego</span><span class=\"ds-dep-minutes ds-realtime\">4 min</span></div><div class=\"ds-dep-row\"><span class=\"ds-dep-line\">174</span><span class=\"ds-dep-sched\">12:41</span><span class=\"ds-dep-direction\">Rondo Śródka</span><span class=\"ds-dep-minutes ds-scheduled\">11 min</span></div></div>",
-      "css": ".ds-dep { width: 26rem; border: 1px solid var(--sep, #1a2540); font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-dep-row { min-height: 1.75rem; border-bottom: 1px solid var(--sep, #1a2540); display: grid; grid-template-columns: 3rem 4.5rem minmax(0,1fr) 5.625rem; align-items: center; } .ds-dep-row:last-child { border-bottom: none; } .ds-dep-row:nth-child(odd) { background: var(--bg3, #0f1724); } .ds-dep-row:nth-child(even) { background: var(--bg2, #0b1220); } .ds-dep-line { font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-size: 1.1rem; font-weight: bold; color: var(--gold, #f5a623); text-align: center; } .ds-dep-sched { font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-size: 1.15rem; font-weight: bold; color: var(--dep-sched-fg, #d0e4ff); text-align: center; letter-spacing: 0.0625rem; } .ds-dep-direction { font-size: 0.85rem; color: var(--dep-direction-fg, #c8d8ee); padding-left: 0.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-dep-minutes { font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-size: 1rem; font-weight: bold; text-align: center; white-space: nowrap; padding: 0 0.25rem; } .ds-realtime { color: var(--green, #2ecc71); } .ds-scheduled { color: var(--min-scheduled-fg, #8292b2); }"
+      "css": ".ds-dep { width: 26rem; border: 1px solid var(--sep, #1d2946); font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-dep-row { min-height: 1.75rem; border-bottom: 1px solid var(--sep, #1d2946); display: grid; grid-template-columns: 3rem 4.5rem minmax(0,1fr) 5.625rem; align-items: center; } .ds-dep-row:last-child { border-bottom: none; } .ds-dep-row:nth-child(odd) { background: var(--bg3, #111a2b); } .ds-dep-row:nth-child(even) { background: var(--bg2, #0d1526); } .ds-dep-line { font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-size: 1.1rem; font-weight: bold; color: var(--gold, #f5a623); text-align: center; } .ds-dep-sched { font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-size: 1.15rem; font-weight: bold; color: var(--dep-sched-fg, #d0e4ff); text-align: center; letter-spacing: 0.0625rem; } .ds-dep-direction { font-size: 0.85rem; color: var(--dep-direction-fg, #c8d8ee); padding-left: 0.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-dep-minutes { font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-size: 1rem; font-weight: bold; text-align: center; white-space: nowrap; padding: 0 0.25rem; } .ds-realtime { color: var(--green, #2ecc71); } .ds-scheduled { color: var(--min-scheduled-fg, #8292b2); }"
     },
     {
       "name": "Wydarzenie w kalendarzu",
@@ -782,7 +782,7 @@
       "refersTo": "calendar-event",
       "description": "Etykieta daty, godzina i tytuł. Dzisiejsze wydarzenie ma bursztynową poświatę i krawędź z lewej; jutrzejsze bursztynową etykietę.",
       "html": "<div class=\"ds-cal\"><div class=\"ds-cal-event ds-cal-today\"><div class=\"ds-cal-date-label ds-today\">Dziś</div><div class=\"ds-cal-event-main\"><span class=\"ds-cal-time\">17:30</span><span class=\"ds-cal-summary\">Basen</span></div></div><div class=\"ds-cal-event\"><div class=\"ds-cal-date-label ds-tomorrow\">Jutro</div><div class=\"ds-cal-event-main\"><span class=\"ds-cal-time\">09:00</span><span class=\"ds-cal-summary\">Dentysta</span></div></div></div>",
-      "css": ".ds-cal { width: 18rem; background: var(--bg2, #0b1220); font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-cal-event { padding: 0.375rem 0.625rem; border-bottom: 1px solid var(--sep, #1a2540); display: flex; flex-direction: column; gap: 0.125rem; } .ds-cal-event:last-child { border-bottom: none; } .ds-cal-today { background: var(--cal-today-bg, rgba(245,166,35,0.12)); border-left: 0.1875rem solid var(--gold, #f5a623); } .ds-cal-date-label { font-size: 0.7rem; font-weight: bold; color: var(--date-label-fg, #8899bb); text-transform: uppercase; letter-spacing: 0.01875rem; } .ds-today { color: var(--red, #e74c3c); } .ds-tomorrow { color: var(--gold, #f5a623); } .ds-cal-event-main { display: flex; align-items: baseline; gap: 0.375rem; } .ds-cal-time { font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-size: 0.8rem; color: var(--gold, #f5a623); flex-shrink: 0; } .ds-cal-summary { font-size: 0.85rem; color: var(--text, #e8eef8); line-height: 1.3; }"
+      "css": ".ds-cal { width: 18rem; background: var(--bg2, #0d1526); font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-cal-event { padding: 0.375rem 0.625rem; border-bottom: 1px solid var(--sep, #1d2946); display: flex; flex-direction: column; gap: 0.125rem; } .ds-cal-event:last-child { border-bottom: none; } .ds-cal-today { background: var(--cal-today-bg, rgba(245,166,35,0.12)); border-left: 0.1875rem solid var(--gold, #f5a623); } .ds-cal-date-label { font-size: 0.7rem; font-weight: bold; color: var(--date-label-fg, #8899bb); text-transform: uppercase; letter-spacing: 0.01875rem; } .ds-today { color: var(--red, #e74c3c); } .ds-tomorrow { color: var(--gold, #f5a623); } .ds-cal-event-main { display: flex; align-items: baseline; gap: 0.375rem; } .ds-cal-time { font-family: var(--font-mono, 'Consolas', 'Courier New', monospace); font-size: 0.8rem; color: var(--gold, #f5a623); flex-shrink: 0; } .ds-cal-summary { font-size: 0.85rem; color: var(--text, #e8eef8); line-height: 1.3; }"
     },
     {
       "name": "Przycisk dodawania",
@@ -814,7 +814,7 @@
       "refersTo": "input-text",
       "description": "Pole formularza w wierszu ustawień: etykieta po lewej, pole po prawej; ramka zmienia się na bursztyn po uzyskaniu fokusu.",
       "html": "<div class=\"ds-settings-row\"><label class=\"ds-label\" for=\"ds-lat\">Szerokość geogr. (lat)</label><input class=\"ds-input\" id=\"ds-lat\" type=\"text\" placeholder=\"52.4064\"></div>",
-      "css": ".ds-settings-row { display: flex; align-items: center; gap: 10px; width: 26rem; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-label { font-size: 0.85rem; color: var(--dim, #8899bb); min-width: 140px; flex-shrink: 0; } .ds-input { flex: 1; background: var(--bg, #080e1a); border: 1px solid var(--field-border, var(--sep, #1a2540)); border-radius: 5px; color: var(--text, #e8eef8); font-size: 0.88rem; padding: 6px 9px; } .ds-input::placeholder { color: var(--dim, #8899bb); opacity: 1; } .ds-input:focus { border-color: var(--gold, #f5a623); } .ds-input:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; } .ds-input:disabled { opacity: 0.55; cursor: not-allowed; }"
+      "css": ".ds-settings-row { display: flex; align-items: center; gap: 10px; width: 26rem; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-label { font-size: 0.85rem; color: var(--dim, #8899bb); min-width: 140px; flex-shrink: 0; } .ds-input { flex: 1; background: var(--bg, #080e1a); border: 1px solid var(--field-border, var(--sep, #1d2946)); border-radius: 5px; color: var(--text, #e8eef8); font-size: 0.88rem; padding: 6px 9px; } .ds-input::placeholder { color: var(--dim, #8899bb); opacity: 1; } .ds-input:focus { border-color: var(--gold, #f5a623); } .ds-input:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; } .ds-input:disabled { opacity: 0.55; cursor: not-allowed; }"
     },
     {
       "name": "Zakładki tablic",
@@ -822,7 +822,7 @@
       "refersTo": "board-tab",
       "description": "Wybór edytowanej tablicy; aktywna ma bursztynowy tekst i ramkę.",
       "html": "<div class=\"ds-board-tabs\" role=\"tablist\"><button class=\"ds-board-tab ds-active\" role=\"tab\" type=\"button\" aria-selected=\"true\">Dom</button><button class=\"ds-board-tab\" role=\"tab\" type=\"button\" aria-selected=\"false\">Sport</button></div>",
-      "css": ".ds-board-tabs { display: flex; gap: 6px; flex-wrap: wrap; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-board-tab { padding: 6px 14px; border-radius: 6px; cursor: pointer; background: var(--bg3, #0f1724); border: 1px solid var(--field-border, var(--sep, #1a2540)); color: var(--dim, #8899bb); font-size: 0.85rem; font-family: inherit; } .ds-board-tab:hover { color: var(--text, #e8eef8); } .ds-board-tab.ds-active { background: var(--bg4, #0d1830); color: var(--gold, #f5a623); border-color: var(--gold, #f5a623); font-weight: bold; } .ds-board-tab:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; }"
+      "css": ".ds-board-tabs { display: flex; gap: 6px; flex-wrap: wrap; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-board-tab { padding: 6px 14px; border-radius: 6px; cursor: pointer; background: var(--bg3, #111a2b); border: 1px solid var(--field-border, var(--sep, #1d2946)); color: var(--dim, #8899bb); font-size: 0.85rem; font-family: inherit; } .ds-board-tab:hover { color: var(--text, #e8eef8); } .ds-board-tab.ds-active { background: var(--bg4, #101c36); color: var(--gold, #f5a623); border-color: var(--gold, #f5a623); font-weight: bold; } .ds-board-tab:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: 2px; }"
     },
     {
       "name": "Zakładki ustawień",
@@ -830,7 +830,7 @@
       "refersTo": "settings-tab",
       "description": "Główna nawigacja strony konfiguracji; aktywna zakładka zlewa się z panelem pod spodem.",
       "html": "<div class=\"ds-cfg-tabs\"><button class=\"ds-cfg-tab ds-active\" type=\"button\">Tablice</button><button class=\"ds-cfg-tab\" type=\"button\">Sport</button><button class=\"ds-cfg-tab\" type=\"button\">Zdjęcia</button></div>",
-      "css": ".ds-cfg-tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--sep, #1a2540); font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-cfg-tab { padding: 8px 18px; cursor: pointer; border-radius: 6px 6px 0 0; font-size: 0.9rem; color: var(--dim, #8899bb); border: 1px solid transparent; border-bottom: none; background: transparent; transition: background 0.15s, color 0.15s; white-space: nowrap; } .ds-cfg-tab:hover { background: var(--sep, #1a2540); color: var(--text, #e8eef8); } .ds-cfg-tab.ds-active { background: var(--bg3, #0f1724); color: var(--gold, #f5a623); font-weight: bold; border-color: var(--sep, #1a2540); border-bottom-color: var(--bg3, #0f1724); margin-bottom: -2px; } .ds-cfg-tab:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: -2px; }"
+      "css": ".ds-cfg-tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--sep, #1d2946); font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); } .ds-cfg-tab { padding: 8px 18px; cursor: pointer; border-radius: 6px 6px 0 0; font-size: 0.9rem; color: var(--dim, #8899bb); border: 1px solid transparent; border-bottom: none; background: transparent; transition: background 0.15s, color 0.15s; white-space: nowrap; } .ds-cfg-tab:hover { background: var(--sep, #1d2946); color: var(--text, #e8eef8); } .ds-cfg-tab.ds-active { background: var(--bg3, #111a2b); color: var(--gold, #f5a623); font-weight: bold; border-color: var(--sep, #1d2946); border-bottom-color: var(--bg3, #111a2b); margin-bottom: -2px; } .ds-cfg-tab:focus-visible { outline: 2px solid var(--focus, var(--gold, #f5a623)); outline-offset: -2px; }"
     }
   ],
   "narrative": {

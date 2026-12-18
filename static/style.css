@@ -4,10 +4,10 @@
 /* Motyw ciemny (domyślny) */
 :root {
   --bg:        #080e1a;
-  --bg2:       #0b1220;
-  --bg3:       #0f1724;
-  --bg4:       #0d1830;
-  --sep:       #1a2540;
+  --bg2:       #0d1526;
+  --bg3:       #111a2b;
+  --bg4:       #101c36;
+  --sep:       #1d2946;
   --gold:      #f5a623;
   --green:     #2ecc71;
   --red:       #e74c3c;
@@ -53,10 +53,10 @@
   --date-label-fg:    var(--dim); /* etykiety dat: kalendarz, odpady */
   --waste-item-fg:    var(--text);
   --cal-today-bg:     rgba(245,166,35,0.12);
-  --cal-today-label-fg: #f06a5a; /* etykieta „dziś"/święto na tle --cal-today-bg — 5,1:1 (--red dawało 4,0:1) */
-  --stale-fg:         #c9a24d;   /* "dane z 12:26" w nagłówku — 7,4:1 na --bg4 */
-  --fit-count-fg:     var(--dim);/* "+N" w nagłówku — 6,2:1 na --bg4 */
-  --rt-badge-fg:      var(--dim);/* plakietka przy symbolu słupka, na --sep */
+  --cal-today-label-fg: #f06a5a; /* etykieta „dziś"/święto na tle --cal-today-bg — 4,9:1 (--red dawało 3,9:1) */
+  --stale-fg:         #c9a24d;   /* "dane z 12:26" w nagłówku — 7,1:1 na --bg4 */
+  --fit-count-fg:     var(--dim);/* "+N" w nagłówku — 5,9:1 na --bg4 */
+  --rt-badge-fg:      var(--dim);/* plakietka przy symbolu słupka — 5,0:1 na --sep */
   --btn-big-bg:       #1a3a6a;   /* przycisk na ekranie „brak tablic” */
   --btn-big-bg-hover: #2a4a8a;
   --btn-big-fg:       var(--text);

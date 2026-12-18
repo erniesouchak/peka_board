@@ -13,10 +13,10 @@ colors:
   today-label-red: "#f06a5a"
   deep-ground: "#04070d"
   night-navy: "#080e1a"
-  tile-navy: "#0b1220"
-  row-navy: "#0f1724"
-  header-navy: "#0d1830"
-  hairline-navy: "#1a2540"
+  tile-navy: "#0d1526"
+  row-navy: "#111a2b"
+  header-navy: "#101c36"
+  hairline-navy: "#1d2946"
   edge-light: "#2b3a5c"
   edge-shade: "#121b30"
   moon-white: "#e8eef8"
@@ -243,7 +243,7 @@ Paleta to stonowany granat (w motywie jasnym ciepły papier) z czterema kolorami
 - **Zieleń „na żywo”** (`live-green`, `--green`: #2ecc71 / #156a31): dane potwierdzone na żywo. Minuty i godzina rzeczywista odjazdu, numer pojazdu z pozycją, pełna dostępność dla wózków, wygrany mecz, gol naszej drużyny, komunikat „brak wywozów”.
 - **Zieleń „przed czasem”** (`early-green`, `--early`: #27ae60 / #156a31): odjazd wcześniejszy od rozkładu. W motywie jasnym ma tę samą wartość co zieleń „na żywo”.
 - **Czerwień alarmowa** (`alert-red`, `--red` i `--late`: #e74c3c / #a93024): to, co wymaga uwagi teraz. Etykieta „dziś” w kalendarzu i wywozie odpadów, święto, opóźnienie, pojazd na przystanku, przegrany mecz, kropka meczu na żywo, usuwanie na stronie konfiguracji.
-- **Czerwień etykiety „dziś”** (`today-label-red`, `--cal-today-label-fg`: #f06a5a / #a93024): etykieta „dziś” i święta na tle poświaty „dziś”. W motywie ciemnym jest jaśniejsza od czerwieni alarmowej, bo ta ma na poświacie kontrast tylko 4,0:1; w jasnym to ta sama wartość.
+- **Czerwień etykiety „dziś”** (`today-label-red`, `--cal-today-label-fg`: #f06a5a / #a93024): etykieta „dziś” i święta na tle poświaty „dziś”. W motywie ciemnym jest jaśniejsza od czerwieni alarmowej, bo ta ma na poświacie kontrast tylko 3,9:1; w jasnym to ta sama wartość.
 - **Błękit przystankowy** (`stop-blue`, `--blue`: #5dade2 / #1a5276): nazwa przystanku w nagłówku odjazdów, bieżące położenie pojazdu, etykieta „wkrótce” w kalendarzu, następny mecz.
 
 ### Tertiary
@@ -257,11 +257,11 @@ Tła, od najgłębszego:
 
 - **Podłoże** (`deep-ground`, `--ground`: #04070d / #e3dccf, „len”): tło strony pod kafelkami, na tablicy i na stronie konfiguracji. Najgłębszy ton w obu motywach; leży na nim tylko tekst paska statusu, zakładki i podpowiedzi konfiguracji.
 - **Nocny granat** (`night-navy`, `--bg`: #080e1a / #f5f0e8): tło pól formularza.
-- **Granat kafelka** (`tile-navy`, `--bg2`: #0b1220 / #f8f4ec, „ciepły papier”): tło kafelka, parzystych wierszy odjazdów, okna wyboru przystanku. W obu motywach jaśniejszy od podłoża.
-- **Granat wiersza** (`row-navy`, `--bg3`: #0f1724 / #f1ece3): nieparzyste wiersze odjazdów, sekcje ustawień, zakładki tablic.
-- **Granat nagłówka** (`header-navy`, `--bg4`: #0d1830 / #ebe5da): nagłówek kafelka i nagłówek przystanku, kafelek modułu w edytorze.
-- **Granat linii** (`hairline-navy`, `--sep`: #1a2540 / #d2cbbe): linie rozdzielające wiersze, boczne krawędzie kafelka w motywie ciemnym, tło nagłówka kolumn odjazdów i plakietek. Linia rysowana bezpośrednio na podłożu ma osobną wartość (`--ground-line`: #1a2540 / #c6bdac).
-- **Krawędzie kafelka** (`--tile-edge-top`, `--tile-edge`, `--tile-edge-bottom`): górna jaśniejsza (`edge-light`: #2b3a5c / #fffefb), boczne (#1a2540 / #d6cec0), dolna ciemniejsza (`edge-shade`: #121b30 / #c9c0b0).
+- **Granat kafelka** (`tile-navy`, `--bg2`: #0d1526 / #f8f4ec, „ciepły papier”): tło kafelka, parzystych wierszy odjazdów, okna wyboru przystanku. W obu motywach jaśniejszy od podłoża.
+- **Granat wiersza** (`row-navy`, `--bg3`: #111a2b / #f1ece3): nieparzyste wiersze odjazdów, sekcje ustawień, zakładki tablic.
+- **Granat nagłówka** (`header-navy`, `--bg4`: #101c36 / #ebe5da): nagłówek kafelka i nagłówek przystanku, kafelek modułu w edytorze.
+- **Granat linii** (`hairline-navy`, `--sep`: #1d2946 / #d2cbbe): linie rozdzielające wiersze, boczne krawędzie kafelka w motywie ciemnym, tło nagłówka kolumn odjazdów i plakietek. Linia rysowana bezpośrednio na podłożu ma osobną wartość (`--ground-line`: #1d2946 / #c6bdac).
+- **Krawędzie kafelka** (`--tile-edge-top`, `--tile-edge`, `--tile-edge-bottom`): górna jaśniejsza (`edge-light`: #2b3a5c / #fffefb), boczne (#1d2946 / #d6cec0), dolna ciemniejsza (`edge-shade`: #121b30 / #c9c0b0).
 
 Tekst:
 
