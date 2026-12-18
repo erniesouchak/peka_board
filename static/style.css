@@ -19,6 +19,20 @@
   --font-mono: "Consolas", "Courier New", monospace;
   --font-ui:   "Segoe UI", system-ui, sans-serif;
 
+  /* Głębia — trzy plany: podłoże (--ground) < kafelek (--bg2) < okno lub lista nad stroną.
+     Światło pada z góry: górna krawędź kafelka jaśniejsza, dolna ciemniejsza, cień w dół.
+     Skala cieni: 1 = pasek leżący na kafelku, 2 = kafelek, 3 = element uniesiony, 4 = okno. */
+  --ground:           #04070d;   /* podłoże strony pod kafelkami */
+  --ground-line:      var(--sep);/* linia rysowana bezpośrednio na podłożu */
+  --tile-edge-top:    #2b3a5c;
+  --tile-edge:        var(--sep);
+  --tile-edge-bottom: #121b30;
+  --shadow-1: 0 0.125rem 0.375rem -0.0625rem rgba(0,0,0,0.5);
+  --shadow-2: 0 0.0625rem 0.125rem rgba(0,0,0,0.55), 0 0.375rem 0.875rem -0.1875rem rgba(0,0,0,0.7);
+  --shadow-3: 0 0.125rem 0.25rem rgba(0,0,0,0.5), 0 0.625rem 1.5rem -0.25rem rgba(0,0,0,0.75);
+  --shadow-4: 0 0.25rem 0.5rem rgba(0,0,0,0.5), 0 1.5rem 3.5rem -0.5rem rgba(0,0,0,0.85);
+  --scrim:    rgba(4,7,13,0.86);  /* przyciemnienie strony pod oknem */
+
   /* Kolory komponentów tablicy zależne od motywu (wersje jasne: [data-theme="light"]) */
   --clock-time-fg:    var(--gold);
   --clock-date-fg:    var(--text);
@@ -39,6 +53,7 @@
   --date-label-fg:    var(--dim); /* etykiety dat: kalendarz, odpady */
   --waste-item-fg:    var(--text);
   --cal-today-bg:     rgba(245,166,35,0.12);
+  --cal-today-label-fg: #f06a5a; /* etykieta „dziś"/święto na tle --cal-today-bg — 5,1:1 (--red dawało 4,0:1) */
   --stale-fg:         #c9a24d;   /* "dane z 12:26" w nagłówku — 7,4:1 na --bg4 */
   --fit-count-fg:     var(--dim);/* "+N" w nagłówku — 6,2:1 na --bg4 */
   --rt-badge-fg:      var(--dim);/* plakietka przy symbolu słupka, na --sep */
@@ -50,10 +65,10 @@
 /* Motyw jasny */
 [data-theme="light"] {
   --bg:        #f5f0e8;
-  --bg2:       #ede8df;
-  --bg3:       #e4dfd5;
-  --bg4:       #ddd8ce;
-  --sep:       #c8c2b6;
+  --bg2:       #f8f4ec;
+  --bg3:       #f1ece3;
+  --bg4:       #ebe5da;
+  --sep:       #d2cbbe;
   --gold:      #7a5900;
   --green:     #156a31;
   --red:       #a93024;
@@ -82,12 +97,24 @@
   --date-label-fg:    #6b5c35;
   --waste-item-fg:    #3a3020;
   --cal-today-bg:     rgba(184,134,11,0.10);
-  --stale-fg:         #7a4f00;   /* 5,0:1 na --bg4 */
-  --fit-count-fg:     var(--dim);/* 4,6:1 na --bg4 */
-  --rt-badge-fg:      #453d30;   /* 5,9:1 na --sep (--dim dawało 3,7:1) */
+  --cal-today-label-fg: var(--red);
+  --stale-fg:         #7a4f00;   /* 5,7:1 na --bg4 */
+  --fit-count-fg:     var(--dim);/* 5,2:1 na --bg4 */
+  --rt-badge-fg:      #453d30;   /* 6,6:1 na --sep (--dim dawało 4,1:1) */
   --btn-big-bg:       #1a5276;
   --btn-big-bg-hover: #154360;
   --btn-big-fg:       #ffffff;   /* 8,4:1 na --btn-big-bg */
+
+  --ground:           #e3dccf;
+  --ground-line:      #c6bdac;
+  --tile-edge-top:    #fffefb;
+  --tile-edge:        #d6cec0;
+  --tile-edge-bottom: #c9c0b0;
+  --shadow-1: 0 0.125rem 0.3125rem -0.0625rem rgba(72,54,22,0.14);
+  --shadow-2: 0 0.0625rem 0.125rem rgba(72,54,22,0.10), 0 0.3125rem 0.75rem -0.1875rem rgba(72,54,22,0.20);
+  --shadow-3: 0 0.125rem 0.25rem rgba(72,54,22,0.12), 0 0.5rem 1.25rem -0.25rem rgba(72,54,22,0.26);
+  --shadow-4: 0 0.25rem 0.5rem rgba(72,54,22,0.12), 0 1.25rem 3rem -0.5rem rgba(72,54,22,0.34);
+  --scrim:    rgba(58,46,24,0.45);
 }
 
 /* Skalowanie tablicy — tylko strona tablicy (<html class="board-page">, nie konfiguracja).
@@ -98,7 +125,7 @@ html.board-page { font-size: clamp(8px, min(calc(100vh / 67.5), calc(100vw / 120
 
 html, body {
   width: 100%; height: 100%;
-  background: var(--bg);
+  background: var(--ground);
   color: var(--text);
   font-family: var(--font-ui);
   overflow: hidden;
@@ -113,8 +140,8 @@ html, body {
   display: grid;
   grid-template-columns: repeat(12, 1fr);
   grid-template-rows: repeat(16, minmax(0, 1fr));
-  gap: 0.5rem;
-  padding: 0.5rem 0.5rem 2.125rem 0.5rem;
+  gap: 0.75rem;
+  padding: 0.75rem 0.75rem 2.25rem 0.75rem;
   height: 100vh;
   width: 100vw;
   box-sizing: border-box;
@@ -142,7 +169,10 @@ html, body {
 /* Kafelek bazowy — nagłówek + treść w pionie */
 .tile {
   background: var(--bg2);
-  border: 1px solid var(--sep);
+  border: 1px solid var(--tile-edge);
+  border-top-color: var(--tile-edge-top);
+  border-bottom-color: var(--tile-edge-bottom);
+  box-shadow: var(--shadow-2);
   border-radius: 0.625rem;
   overflow: hidden;
   display: flex;
@@ -162,6 +192,8 @@ html, body {
 
 /* Nagłówek kafelka */
 .tile-header {
+  position: relative; z-index: 1;
+  box-shadow: var(--shadow-1);
   background: var(--bg4);
   border-bottom: 1px solid var(--sep);
   padding: 0.375rem 0.75rem;
@@ -213,9 +245,6 @@ html, body {
 
 /* Zegar */
 .tile-clock {
-  background: var(--bg2);
-  border: 1px solid var(--sep);
-  border-radius: 0.625rem;
   padding: 1rem;
   display: flex;
   flex-direction: column;
@@ -372,7 +401,7 @@ html, body {
   white-space: nowrap;
 }
 
-.dep-header { background: var(--sep); padding: 0.25rem 0; }
+.dep-header { background: var(--sep); padding: 0.25rem 0; position: relative; z-index: 1; box-shadow: var(--shadow-1); }
 
 .dep-header .dep-grid span {
   font-size: 0.7rem;
@@ -390,8 +419,8 @@ html, body {
 }
 
 /* Nagłówki „Kierunek" i „Gdzie jest" — wyrównane do lewej, z wcięciem jak komórki wierszy */
-.dep-header .dep-grid .dep-h-dir { text-align: left; padding-left: 0.5rem; }
-.dep-header .dep-grid .dep-h-cur { text-align: left; padding-left: 0.375rem; }
+.dep-header .dep-grid .dep-h-dir { text-align: left; padding: 0 0 0 0.5rem; }
+.dep-header .dep-grid .dep-h-cur { text-align: left; padding: 0 0 0 0.375rem; }
 
 .dep-body {
   flex: 1;
@@ -540,8 +569,7 @@ html, body {
   position: fixed;
   bottom: 0; left: 0; right: 0;
   height: 1.75rem;
-  background: var(--bg2);
-  border-top: 1px solid var(--sep);
+  background: transparent;
   display: flex;
   align-items: center;
   gap: 1.25rem;
@@ -568,7 +596,7 @@ html, body {
 /* ── Overlay setup ────────────────────────────────────────────────────────── */
 .overlay-setup {
   position: fixed; inset: 0;
-  background: rgba(8,14,26,0.92);
+  background: var(--scrim);
   display: flex; align-items: center; justify-content: center;
   z-index: 200;
 }
@@ -577,6 +605,7 @@ html, body {
   background: var(--bg2); border: 1px solid var(--sep);
   border-radius: 0.875rem; padding: 2.5rem 3rem;
   text-align: center; max-width: 26.25rem;
+  box-shadow: var(--shadow-4);
 }
 
 .setup-box h2 { font-size: 1.4rem; color: var(--gold); margin-bottom: 0.75rem; }
@@ -601,6 +630,7 @@ body.config-body { overflow: auto; height: auto; }
 .config-header {
   background: var(--bg2); border: 1px solid var(--sep);
   border-radius: 10px; padding: 12px 20px;
+  box-shadow: var(--shadow-2);
   display: flex; align-items: center; gap: 14px;
 }
 
@@ -636,6 +666,7 @@ body.config-body { overflow: auto; height: auto; }
 .cfg-footer {
   background: var(--bg2); border: 1px solid var(--sep);
   border-radius: 10px; padding: 12px 20px;
+  box-shadow: var(--shadow-2);
   display: flex; align-items: center; gap: 16px;
 }
 
@@ -806,6 +837,9 @@ body.config-body { overflow: auto; height: auto; }
 .cal-date-label.tomorrow { color: var(--gold); }
 .cal-date-label.soon     { color: var(--blue); }
 .cal-date-label.holiday  { color: var(--red); font-weight: bold; }
+/* Etykieta na tle „dziś" — osobny kolor, bo --red na tej poświacie nie ma kontrastu AA */
+.cal-today .cal-date-label.today,
+.cal-today .cal-date-label.holiday { color: var(--cal-today-label-fg); }
 
 .cal-event-main {
   display: flex;

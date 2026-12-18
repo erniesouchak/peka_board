@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-18T12:58:04+00:00",
+  "generatedAt": "2026-12-18T13:28:55+00:00",
   "title": "Design System: PEKA Board",
   "extensions": {
     "colorMeta": {
@@ -148,6 +148,42 @@
           "#ffebd3"
         ]
       },
+      "today-label-red": {
+        "role": "secondary",
+        "displayName": "Czerwień etykiety „dziś”",
+        "canonical": "#f06a5a",
+        "theme": "dark",
+        "light": "#a93024",
+        "cssVar": "--cal-today-label-fg",
+        "tonalRamp": [
+          "#210000",
+          "#4f0201",
+          "#800804",
+          "#b8160d",
+          "#e34839",
+          "#fe806e",
+          "#ffbaaf",
+          "#ffe9e5"
+        ]
+      },
+      "deep-ground": {
+        "role": "neutral",
+        "displayName": "Podłoże",
+        "canonical": "#04070d",
+        "theme": "dark",
+        "light": "#e3dccf",
+        "cssVar": "--ground",
+        "tonalRamp": [
+          "#080b11",
+          "#212731",
+          "#3b4351",
+          "#5b6473",
+          "#7e8697",
+          "#a3abbb",
+          "#c8ced9",
+          "#eceff4"
+        ]
+      },
       "night-navy": {
         "role": "neutral",
         "displayName": "Nocny granat",
@@ -171,7 +207,7 @@
         "displayName": "Granat kafelka",
         "canonical": "#0b1220",
         "theme": "dark",
-        "light": "#ede8df",
+        "light": "#f8f4ec",
         "cssVar": "--bg2",
         "tonalRamp": [
           "#080b12",
@@ -189,7 +225,7 @@
         "displayName": "Granat wiersza",
         "canonical": "#0f1724",
         "theme": "dark",
-        "light": "#e4dfd5",
+        "light": "#f1ece3",
         "cssVar": "--bg3",
         "tonalRamp": [
           "#080b11",
@@ -207,7 +243,7 @@
         "displayName": "Granat nagłówka",
         "canonical": "#0d1830",
         "theme": "dark",
-        "light": "#ddd8ce",
+        "light": "#ebe5da",
         "cssVar": "--bg4",
         "tonalRamp": [
           "#060b16",
@@ -225,8 +261,44 @@
         "displayName": "Granat linii",
         "canonical": "#1a2540",
         "theme": "dark",
-        "light": "#c8c2b6",
+        "light": "#d2cbbe",
         "cssVar": "--sep",
+        "tonalRamp": [
+          "#060b16",
+          "#1d263b",
+          "#35425f",
+          "#556382",
+          "#7786a7",
+          "#9dabca",
+          "#c4cee3",
+          "#e9eefa"
+        ]
+      },
+      "edge-light": {
+        "role": "neutral",
+        "displayName": "Górna krawędź kafelka",
+        "canonical": "#2b3a5c",
+        "theme": "dark",
+        "light": "#fffefb",
+        "cssVar": "--tile-edge-top",
+        "tonalRamp": [
+          "#060b16",
+          "#1d263b",
+          "#35425f",
+          "#556382",
+          "#7786a7",
+          "#9dabca",
+          "#c4cee3",
+          "#e9eefa"
+        ]
+      },
+      "edge-shade": {
+        "role": "neutral",
+        "displayName": "Dolna krawędź kafelka",
+        "canonical": "#121b30",
+        "theme": "dark",
+        "light": "#c9c0b0",
+        "cssVar": "--tile-edge-bottom",
         "tonalRamp": [
           "#060b16",
           "#1d263b",
@@ -627,7 +699,36 @@
         "purpose": "Pola na stronie konfiguracji."
       }
     },
-    "shadows": [],
+    "shadows": [
+      {
+        "name": "shadow-1",
+        "value": "0 0.125rem 0.375rem -0.0625rem rgba(0,0,0,0.5)",
+        "light": "0 0.125rem 0.3125rem -0.0625rem rgba(72,54,22,0.14)",
+        "cssVar": "--shadow-1",
+        "purpose": "Pasek leżący na kafelku: nagłówek kafelka, nagłówek kolumn odjazdów, kafelek modułu w edytorze układu."
+      },
+      {
+        "name": "shadow-2",
+        "value": "0 0.0625rem 0.125rem rgba(0,0,0,0.55), 0 0.375rem 0.875rem -0.1875rem rgba(0,0,0,0.7)",
+        "light": "0 0.0625rem 0.125rem rgba(72,54,22,0.10), 0 0.3125rem 0.75rem -0.1875rem rgba(72,54,22,0.20)",
+        "cssVar": "--shadow-2",
+        "purpose": "Kafelek tablicy; nagłówek, sekcje ustawień i stopka strony konfiguracji."
+      },
+      {
+        "name": "shadow-3",
+        "value": "0 0.125rem 0.25rem rgba(0,0,0,0.5), 0 0.625rem 1.5rem -0.25rem rgba(0,0,0,0.75)",
+        "light": "0 0.125rem 0.25rem rgba(72,54,22,0.12), 0 0.5rem 1.25rem -0.25rem rgba(72,54,22,0.26)",
+        "cssVar": "--shadow-3",
+        "purpose": "Element uniesiony: lista podpowiedzi pod polem, moduł w trakcie przeciągania."
+      },
+      {
+        "name": "shadow-4",
+        "value": "0 0.25rem 0.5rem rgba(0,0,0,0.5), 0 1.5rem 3.5rem -0.5rem rgba(0,0,0,0.85)",
+        "light": "0 0.25rem 0.5rem rgba(72,54,22,0.12), 0 1.25rem 3rem -0.5rem rgba(72,54,22,0.34)",
+        "cssVar": "--shadow-4",
+        "purpose": "Okno nad przyciemnioną stroną: wybór przystanku, ekran „brak tablic”."
+      }
+    ],
     "motion": [
       {
         "name": "photo-crossfade",
@@ -655,9 +756,9 @@
       "name": "Kafelek z nagłówkiem",
       "kind": "card",
       "refersTo": "tile",
-      "description": "Podstawowa jednostka tablicy: ramka 1px, narożniki 0.625rem, nagłówek z ikoną i tytułem wersalikami, pod nim treść.",
+      "description": "Podstawowa jednostka tablicy: arkusz uniesiony nad podłożem (ramka 1px w trzech kolorach krawędzi, cień poziomu 2), narożniki 0.625rem, nagłówek z ikoną i tytułem wersalikami, pod nim treść.",
       "html": "<div class=\"ds-tile\"><div class=\"ds-tile-header\"><svg class=\"ds-ico\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M4 1h2v2h4V1h2v2h2v12H2V3h2V1zm-0 6v6h8V7H4z\"/></svg><span class=\"ds-hdr-title\">Kalendarz</span></div><div class=\"ds-tile-content\">Treść kafelka</div></div>",
-      "css": ".ds-tile { background: var(--bg2, #0b1220); border: 1px solid var(--sep, #1a2540); border-radius: 0.625rem; overflow: hidden; display: flex; flex-direction: column; width: 20rem; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); color: var(--text, #e8eef8); } .ds-tile-header { background: var(--bg4, #0d1830); border-bottom: 1px solid var(--sep, #1a2540); padding: 0.375rem 0.75rem; font-size: 0.78rem; font-weight: bold; color: var(--tile-header-fg, #a0b0cc); text-transform: uppercase; letter-spacing: 0.03125rem; display: flex; align-items: center; gap: 0.375rem; } .ds-hdr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-ico { width: 1em; height: 1em; flex: 0 0 auto; } .ds-tile-content { padding: 1.25rem; font-size: 0.85rem; color: var(--dim, #8899bb); text-align: center; }"
+      "css": ".ds-tile { background: var(--bg2, #0b1220); border: 1px solid var(--tile-edge, #1a2540); border-top-color: var(--tile-edge-top, #2b3a5c); border-bottom-color: var(--tile-edge-bottom, #121b30); box-shadow: var(--shadow-2, 0 0.0625rem 0.125rem rgba(0,0,0,0.55), 0 0.375rem 0.875rem -0.1875rem rgba(0,0,0,0.7)); border-radius: 0.625rem; overflow: hidden; display: flex; flex-direction: column; width: 20rem; font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); color: var(--text, #e8eef8); } .ds-tile-header { position: relative; z-index: 1; box-shadow: var(--shadow-1, 0 0.125rem 0.375rem -0.0625rem rgba(0,0,0,0.5)); background: var(--bg4, #0d1830); border-bottom: 1px solid var(--sep, #1a2540); padding: 0.375rem 0.75rem; font-size: 0.78rem; font-weight: bold; color: var(--tile-header-fg, #a0b0cc); text-transform: uppercase; letter-spacing: 0.03125rem; display: flex; align-items: center; gap: 0.375rem; } .ds-hdr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-ico { width: 1em; height: 1em; flex: 0 0 auto; } .ds-tile-content { padding: 1.25rem; font-size: 0.85rem; color: var(--dim, #8899bb); text-align: center; }"
     },
     {
       "name": "Nagłówek kafelka ze znacznikami",
@@ -734,13 +835,13 @@
   ],
   "narrative": {
     "northStar": "Domowy pulpit dnia",
-    "overview": "Tablica jest spokojnym przeglądem dnia. Wszystkie kafelki są sobie równe: mają tę samą ramkę, ten sam nagłówek i tę samą skalę pisma, a żaden nie jest większy ani jaśniejszy tylko po to, żeby zwrócić uwagę. Nic nie krzyczy. Kolor pojawia się wyłącznie tam, gdzie niesie informację: numer linii, minuty do odjazdu, „dziś” w kalendarzu, wynik meczu. Cała reszta to stonowane warstwy jednego tła.\n\nSystem ma dwa równorzędne motywy. Ciemny (granat z bursztynowymi cyframi) jest domyślny w arkuszu stylów i służy na noc; jasny (ciepłe, papierowe tło z ciemnym tuszem) służy w dzień. Oba mają ten sam układ, te same komponenty i ten sam poziom kontrastu. Strona konfiguracji używa tych samych tokenów i wybiera motyw według ustawień urządzenia.\n\nTablica nie ma przypominać panelu sterowania smart home, czyli ekranu pełnego przełączników, suwaków i ikon urządzeń. Nie ma też przypominać ekranu reklamowego ani telewizyjnego: dużo ruchu, jaskrawe kolory, animacje, przewijane paski.",
+    "overview": "Tablica jest spokojnym przeglądem dnia. Wszystkie kafelki są sobie równe: mają tę samą ramkę, ten sam nagłówek i tę samą skalę pisma, a żaden nie jest większy ani jaśniejszy tylko po to, żeby zwrócić uwagę. Nic nie krzyczy. Kolor pojawia się wyłącznie tam, gdzie niesie informację: numer linii, minuty do odjazdu, „dziś” w kalendarzu, wynik meczu. Cała reszta to stonowane warstwy jednego tła, ułożone w trzy plany: podłoże, kafelki uniesione nad nim i okna nad stroną.\n\nSystem ma dwa równorzędne motywy. Ciemny (granat z bursztynowymi cyframi) jest domyślny w arkuszu stylów i służy na noc; jasny (ciepłe, papierowe tło z ciemnym tuszem) służy w dzień. Oba mają ten sam układ, te same komponenty i ten sam poziom kontrastu. Strona konfiguracji używa tych samych tokenów i wybiera motyw według ustawień urządzenia.\n\nTablica nie ma przypominać panelu sterowania smart home, czyli ekranu pełnego przełączników, suwaków i ikon urządzeń. Nie ma też przypominać ekranu reklamowego ani telewizyjnego: dużo ruchu, jaskrawe kolory, animacje, przewijane paski.",
     "keyCharacteristics": [
       "Kafelki równej rangi na siatce 12 × 16, bez kafelka „głównego”.",
       "Kolor tylko jako nośnik informacji; tło i ramki w jednej, stonowanej rodzinie barw.",
       "Liczby pismem o stałej szerokości, słowa pismem bezszeryfowym.",
       "Dwa pełnoprawne motywy sterowane jednym zestawem właściwości CSS.",
-      "Stan zastany płaski: cienkie ramki, warstwy tonalne, bez cieni; potwierdzony kierunek dalszej zmiany to „więcej głębi”.",
+      "Trzy plany głębi: podłoże, kafelek uniesiony nad nim (jaśniejszy ton, cień w dół, jaśniejsza górna krawędź) i okno nad stroną.",
       "Prawie bez ruchu: jedno przenikanie zdjęć i animowane ikony pogody."
     ],
     "rules": [
@@ -773,10 +874,21 @@
         "name": "Zasada Skali Ekranu",
         "body": "Każdy rozmiar na tablicy jest w `rem`, a rozmiar bazowy wynika z ekranu: `clamp(8px, min(100vh / 67.5, 100vw / 120), 48px)`. Wyjątkiem są linie włosowe (ramki i separatory), które zostają w `px`, żeby miały 1px na każdej rozdzielczości.",
         "section": "layout"
+      },
+      {
+        "name": "Zasada Trzech Planów",
+        "body": "Każdy element należy do jednego z trzech planów: podłoża, kafelka albo okna. Wyższy plan jest jaśniejszy od niższego i rzuca cień w dół. Kafelki są zawsze na tym samym planie; żaden nie dostaje większego cienia ani jaśniejszego tła niż pozostałe.",
+        "section": "elevation"
+      },
+      {
+        "name": "Zasada Cienia ze Skali",
+        "body": "Cień pochodzi z jednego z czterech poziomów skali i zawsze ma przesunięcie w dół oraz miękkie rozmycie. Kolorowe poświaty bez przesunięcia i cienie wymyślane dla pojedynczego elementu są zabronione.",
+        "section": "elevation"
       }
     ],
     "dos": [
-      "Do nadawaj każdemu kafelkowi tę samą budowę: tło granat kafelka, ramka 1px, narożniki 0.625rem, nagłówek w stylu Label.",
+      "Do nadawaj każdemu kafelkowi tę samą budowę: tło granat kafelka, ramka 1px, cień poziomu 2, narożniki 0.625rem, nagłówek w stylu Label.",
+      "Do bierz cień z czterostopniowej skali (`--shadow-1` do `--shadow-4`) i zachowuj kolejność planów: podłoże, kafelek, okno.",
       "Do używaj koloru znaczeniowego tylko z jego znaczeniem: bursztyn (linia, godzina, jutro), zieleń (na żywo, dobrze), czerwień (dziś, spóźnione, źle), błękit (gdzie).",
       "Do definiuj każdy nowy kolor jako właściwość CSS z wartością dla obu motywów, w `:root` i `[data-theme=\"light\"]`.",
       "Do sprawdzaj kontrast każdego tekstu na każdym jego tle w obu motywach; minimum to 4,5:1 (WCAG AA).",
@@ -789,7 +901,8 @@
     "donts": [
       "Don't upodabniaj tablicy do panelu sterowania smart home: ekranu pełnego przełączników, suwaków i ikon urządzeń.",
       "Don't upodabniaj tablicy do ekranu reklamowego ani telewizyjnego: dużo ruchu, jaskrawe kolory, animacje, przewijane paski.",
-      "Don't wyróżniaj jednego kafelka kosztem pozostałych większą ramką, jaśniejszym tłem ani kolorem; kafelki są równe.",
+      "Don't wyróżniaj jednego kafelka kosztem pozostałych większą ramką, większym cieniem, jaśniejszym tłem ani kolorem; kafelki są równe.",
+      "Don't używaj cienia jako ozdoby: kolorowych poświat, cieni bez przesunięcia ani cieni spoza skali.",
       "Don't wpisuj kolorów na sztywno w regułach komponentów; motywy różnią się wyłącznie wartościami właściwości CSS.",
       "Don't dodawaj przewijania na tablicy ani nie zostawiaj wiersza uciętego w połowie.",
       "Don't podawaj rozmiarów na tablicy w `px` poza liniami włosowymi 1px.",

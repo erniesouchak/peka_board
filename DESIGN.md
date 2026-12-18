@@ -10,11 +10,15 @@ colors:
   ice-blue: "#7dd3fc"
   stale-amber: "#c9a24d"
   today-wash: "rgba(245,166,35,0.12)"
+  today-label-red: "#f06a5a"
+  deep-ground: "#04070d"
   night-navy: "#080e1a"
   tile-navy: "#0b1220"
   row-navy: "#0f1724"
   header-navy: "#0d1830"
   hairline-navy: "#1a2540"
+  edge-light: "#2b3a5c"
+  edge-shade: "#121b30"
   moon-white: "#e8eef8"
   dusk-steel: "#8899bb"
   header-ink: "#a0b0cc"
@@ -143,7 +147,7 @@ components:
   calendar-event-today:
     backgroundColor: "{colors.today-wash}"
   status-bar:
-    backgroundColor: "{colors.tile-navy}"
+    backgroundColor: "{colors.deep-ground}"
     textColor: "{colors.dusk-steel}"
     typography: "{typography.caption}"
     height: "1.75rem"
@@ -208,7 +212,7 @@ components:
 
 **Creative North Star: „Domowy pulpit dnia”**
 
-Tablica jest spokojnym przeglądem dnia. Wszystkie kafelki są sobie równe: mają tę samą ramkę, ten sam nagłówek i tę samą skalę pisma, a żaden nie jest większy ani jaśniejszy tylko po to, żeby zwrócić uwagę. Nic nie krzyczy. Kolor pojawia się wyłącznie tam, gdzie niesie informację: numer linii, minuty do odjazdu, „dziś” w kalendarzu, wynik meczu. Cała reszta to stonowane warstwy jednego tła.
+Tablica jest spokojnym przeglądem dnia. Wszystkie kafelki są sobie równe: mają tę samą ramkę, ten sam nagłówek i tę samą skalę pisma, a żaden nie jest większy ani jaśniejszy tylko po to, żeby zwrócić uwagę. Nic nie krzyczy. Kolor pojawia się wyłącznie tam, gdzie niesie informację: numer linii, minuty do odjazdu, „dziś” w kalendarzu, wynik meczu. Cała reszta to stonowane warstwy jednego tła, ułożone w trzy plany: podłoże, kafelki uniesione nad nim i okna nad stroną.
 
 System ma dwa równorzędne motywy. Ciemny (granat z bursztynowymi cyframi) jest domyślny w arkuszu stylów i służy na noc; jasny (ciepłe, papierowe tło z ciemnym tuszem) służy w dzień. Oba mają ten sam układ, te same komponenty i ten sam poziom kontrastu. Strona konfiguracji używa tych samych tokenów i wybiera motyw według ustawień urządzenia.
 
@@ -220,7 +224,7 @@ Tablica nie ma przypominać panelu sterowania smart home, czyli ekranu pełnego 
 - Kolor tylko jako nośnik informacji; tło i ramki w jednej, stonowanej rodzinie barw.
 - Liczby pismem o stałej szerokości, słowa pismem bezszeryfowym.
 - Dwa pełnoprawne motywy sterowane jednym zestawem właściwości CSS.
-- Stan zastany płaski: cienkie ramki, warstwy tonalne, bez cieni; potwierdzony kierunek dalszej zmiany to „więcej głębi”.
+- Trzy plany głębi: podłoże, kafelek uniesiony nad nim (jaśniejszy ton, cień w dół, jaśniejsza górna krawędź) i okno nad stroną.
 - Prawie bez ruchu: jedno przenikanie zdjęć i animowane ikony pogody.
 
 ## Colors
@@ -239,6 +243,7 @@ Paleta to stonowany granat (w motywie jasnym ciepły papier) z czterema kolorami
 - **Zieleń „na żywo”** (`live-green`, `--green`: #2ecc71 / #156a31): dane potwierdzone na żywo. Minuty i godzina rzeczywista odjazdu, numer pojazdu z pozycją, pełna dostępność dla wózków, wygrany mecz, gol naszej drużyny, komunikat „brak wywozów”.
 - **Zieleń „przed czasem”** (`early-green`, `--early`: #27ae60 / #156a31): odjazd wcześniejszy od rozkładu. W motywie jasnym ma tę samą wartość co zieleń „na żywo”.
 - **Czerwień alarmowa** (`alert-red`, `--red` i `--late`: #e74c3c / #a93024): to, co wymaga uwagi teraz. Etykieta „dziś” w kalendarzu i wywozie odpadów, święto, opóźnienie, pojazd na przystanku, przegrany mecz, kropka meczu na żywo, usuwanie na stronie konfiguracji.
+- **Czerwień etykiety „dziś”** (`today-label-red`, `--cal-today-label-fg`: #f06a5a / #a93024): etykieta „dziś” i święta na tle poświaty „dziś”. W motywie ciemnym jest jaśniejsza od czerwieni alarmowej, bo ta ma na poświacie kontrast tylko 4,0:1; w jasnym to ta sama wartość.
 - **Błękit przystankowy** (`stop-blue`, `--blue`: #5dade2 / #1a5276): nazwa przystanku w nagłówku odjazdów, bieżące położenie pojazdu, etykieta „wkrótce” w kalendarzu, następny mecz.
 
 ### Tertiary
@@ -250,11 +255,13 @@ Paleta to stonowany granat (w motywie jasnym ciepły papier) z czterema kolorami
 
 Tła, od najgłębszego:
 
-- **Nocny granat** (`night-navy`, `--bg`: #080e1a / #f5f0e8, „ciepły papier”): tło strony i pól formularza.
-- **Granat kafelka** (`tile-navy`, `--bg2`: #0b1220 / #ede8df): tło kafelka, parzystych wierszy odjazdów, paska statusu, okna wyboru przystanku.
-- **Granat wiersza** (`row-navy`, `--bg3`: #0f1724 / #e4dfd5): nieparzyste wiersze odjazdów, sekcje ustawień, zakładki tablic.
-- **Granat nagłówka** (`header-navy`, `--bg4`: #0d1830 / #ddd8ce): nagłówek kafelka i nagłówek przystanku, kafelek modułu w edytorze.
-- **Granat linii** (`hairline-navy`, `--sep`: #1a2540 / #c8c2b6): ramki, linie rozdzielające wiersze, tło nagłówka kolumn odjazdów i plakietek.
+- **Podłoże** (`deep-ground`, `--ground`: #04070d / #e3dccf, „len”): tło strony pod kafelkami, na tablicy i na stronie konfiguracji. Najgłębszy ton w obu motywach; leży na nim tylko tekst paska statusu, zakładki i podpowiedzi konfiguracji.
+- **Nocny granat** (`night-navy`, `--bg`: #080e1a / #f5f0e8): tło pól formularza.
+- **Granat kafelka** (`tile-navy`, `--bg2`: #0b1220 / #f8f4ec, „ciepły papier”): tło kafelka, parzystych wierszy odjazdów, okna wyboru przystanku. W obu motywach jaśniejszy od podłoża.
+- **Granat wiersza** (`row-navy`, `--bg3`: #0f1724 / #f1ece3): nieparzyste wiersze odjazdów, sekcje ustawień, zakładki tablic.
+- **Granat nagłówka** (`header-navy`, `--bg4`: #0d1830 / #ebe5da): nagłówek kafelka i nagłówek przystanku, kafelek modułu w edytorze.
+- **Granat linii** (`hairline-navy`, `--sep`: #1a2540 / #d2cbbe): linie rozdzielające wiersze, boczne krawędzie kafelka w motywie ciemnym, tło nagłówka kolumn odjazdów i plakietek. Linia rysowana bezpośrednio na podłożu ma osobną wartość (`--ground-line`: #1a2540 / #c6bdac).
+- **Krawędzie kafelka** (`--tile-edge-top`, `--tile-edge`, `--tile-edge-bottom`): górna jaśniejsza (`edge-light`: #2b3a5c / #fffefb), boczne (#1a2540 / #d6cec0), dolna ciemniejsza (`edge-shade`: #121b30 / #c9c0b0).
 
 Tekst:
 
@@ -275,7 +282,7 @@ Strona konfiguracji (wartości zdefiniowane w `templates/config.html`):
 - **Zieleń zapisu** (`save-green`: #1a4a1a, po najechaniu #2a5a2a / #156a31, po najechaniu #0f4f24): przycisk zapisu; tekst zieleń „na żywo” / #ffffff.
 - **Bordo usuwania** (`remove-maroon`: #2a1010, po najechaniu #3a1818 / przezroczyste z czerwonym obrysem 1px, po najechaniu #e0d4ca): przycisk usuwania; tekst **róż usuwania** (`remove-rose`: #ee8888) / #a93024.
 - **Punkt siatki** (`grid-dot`: #2e3d63 / #b5ad9d; podczas przeciągania `grid-dot-drag`: #5f78b0 / #6b6354): kropki w narożnikach komórek edytora układu.
-- Obramowanie pól i przycisków: granat linii / #7d7364. Przyciemnienie pod oknem dialogowym: rgba(0,0,0,0.6) / rgba(26,26,26,0.5). Nagłówek kafelka modułu w edytorze: rgba(245,166,35,0.15) / rgba(122,89,0,0.14).
+- Obramowanie pól i przycisków: granat linii / #7d7364. Przyciemnienie pod oknem (`--scrim`, wspólne z tablicą): rgba(4,7,13,0.86) / rgba(58,46,24,0.45). Nagłówek kafelka modułu w edytorze: rgba(245,166,35,0.15) / rgba(122,89,0,0.14).
 
 ### Named Rules
 
@@ -314,7 +321,7 @@ Rozmiary tablicy są w `rem` i skalują się z ekranem (zob. Layout): 1rem to 16
 
 ## Layout
 
-Tablica to siatka 12 kolumn × 16 wierszy wypełniająca cały ekran (100vw × 100vh). Wiersze mają równą wysokość (po 1/16 ekranu), odstęp między kafelkami to 0.5rem, margines od krawędzi ekranu 0.5rem, a u dołu 2.125rem, żeby zmieścić pasek statusu (1.75rem). Kafelek zajmuje prostokąt komórek opisany przez `--x`, `--y`, `--w`, `--h`; układ ustawia się w edytorze na stronie konfiguracji.
+Tablica to siatka 12 kolumn × 16 wierszy wypełniająca cały ekran (100vw × 100vh). Wiersze mają równą wysokość (po 1/16 ekranu), odstęp między kafelkami to 0.75rem, margines od krawędzi ekranu 0.75rem, a u dołu 2.25rem, żeby zmieścić pasek statusu (1.75rem). Odstęp jest na tyle szeroki, żeby cień kafelka kończył się przed sąsiadem. Kafelek zajmuje prostokąt komórek opisany przez `--x`, `--y`, `--w`, `--h`; układ ustawia się w edytorze na stronie konfiguracji.
 
 Rytm odstępów wewnątrz kafelków opiera się na krokach 0.125 / 0.25 / 0.375 / 0.5 / 0.625 / 0.75 / 1rem. Nagłówek kafelka ma dopełnienie 0.375rem 0.75rem, wiersze list 0.3125–0.375rem w pionie i 0.625rem w poziomie.
 
@@ -332,11 +339,30 @@ Strona konfiguracji ma kolumnę o szerokości do 1100px z dopełnieniem 16px i o
 
 ## Elevation & Depth
 
-Stan zastany jest płaski. Głębię buduje wyłącznie warstwowanie tonalne: tło strony, na nim kafelek, w kafelku ciemniejszy lub jaśniejszy nagłówek i naprzemienne tła wierszy, a wszystko rozdzielone liniami 1px w granacie linii. Nie ma cieni rzucanych ani poświat.
+Głębia ma trzy plany, a światło pada z góry.
 
-Jedyne użycie `box-shadow` w projekcie to wewnętrzny obrys 1px przycisku usuwania na stronie konfiguracji (`inset 0 0 0 1px`), który pełni rolę ramki, a nie cienia. Okno wyboru przystanku wyróżnia się przyciemnieniem tła pod sobą, nie cieniem.
+1. **Podłoże.** Najgłębszy ton strony (`--ground`). Tekst paska statusu leży bezpośrednio na nim, bez własnego tła.
+2. **Kafelek.** Arkusz uniesiony nad podłożem: jaśniejszy ton, cień w dół, górna krawędź jaśniejsza, dolna ciemniejsza. Wewnątrz kafelka zostaje warstwowanie tonalne (nagłówek, naprzemienne wiersze, linie 1px); pasek nagłówka rzuca na treść krótki cień.
+3. **Okno i element uniesiony.** Okno wyboru przystanku i ekran „brak tablic” leżą nad przyciemnioną stroną; lista podpowiedzi i przeciągany moduł unoszą się nad swoim otoczeniem.
 
-**Potwierdzony kierunek: „więcej głębi”.** Właściciel wybrał cienie i warstwy jako następny krok w budowie kafelków. Kierunek nie jest jeszcze zaprojektowany ani wdrożony: w kodzie nie istnieje żadna wartość cienia, więc słownik cieni jest pusty i zostanie ustalony przy najbliższej zmianie wizualnej. Do tego czasu obowiązuje opisany wyżej stan płaski.
+W motywie jasnym głębię niosą głównie cienie w ciepłym odcieniu papieru. W motywie ciemnym cień na granacie jest prawie niewidoczny, więc głębię niosą różnica tonu między podłożem a kafelkiem i jaśniejsza górna krawędź.
+
+### Shadow Vocabulary
+
+Wartości „ciemny / jasny”; tokeny są zdefiniowane w `static/style.css` i używane także na stronie konfiguracji.
+
+- **Poziom 1, pasek na kafelku** (`--shadow-1`: `0 0.125rem 0.375rem -0.0625rem rgba(0,0,0,0.5)` / `0 0.125rem 0.3125rem -0.0625rem rgba(72,54,22,0.14)`): nagłówek kafelka, nagłówek kolumn odjazdów, kafelek modułu w edytorze układu.
+- **Poziom 2, kafelek** (`--shadow-2`: `0 0.0625rem 0.125rem rgba(0,0,0,0.55), 0 0.375rem 0.875rem -0.1875rem rgba(0,0,0,0.7)` / `0 0.0625rem 0.125rem rgba(72,54,22,0.10), 0 0.3125rem 0.75rem -0.1875rem rgba(72,54,22,0.20)`): każdy kafelek tablicy; nagłówek, sekcje ustawień i stopka strony konfiguracji.
+- **Poziom 3, element uniesiony** (`--shadow-3`: `0 0.125rem 0.25rem rgba(0,0,0,0.5), 0 0.625rem 1.5rem -0.25rem rgba(0,0,0,0.75)` / `0 0.125rem 0.25rem rgba(72,54,22,0.12), 0 0.5rem 1.25rem -0.25rem rgba(72,54,22,0.26)`): lista podpowiedzi pod polem, moduł w trakcie przeciągania.
+- **Poziom 4, okno** (`--shadow-4`: `0 0.25rem 0.5rem rgba(0,0,0,0.5), 0 1.5rem 3.5rem -0.5rem rgba(0,0,0,0.85)` / `0 0.25rem 0.5rem rgba(72,54,22,0.12), 0 1.25rem 3rem -0.5rem rgba(72,54,22,0.34)`): okno wyboru przystanku, ekran „brak tablic”.
+
+Osobnym użyciem `box-shadow` jest wewnętrzny obrys 1px przycisku usuwania na stronie konfiguracji (`inset 0 0 0 1px`), który pełni rolę ramki, a nie cienia.
+
+### Named Rules
+
+**Zasada Trzech Planów.** Każdy element należy do jednego z trzech planów: podłoża, kafelka albo okna. Wyższy plan jest jaśniejszy od niższego i rzuca cień w dół. Kafelki są zawsze na tym samym planie; żaden nie dostaje większego cienia ani jaśniejszego tła niż pozostałe.
+
+**Zasada Cienia ze Skali.** Cień pochodzi z jednego z czterech poziomów skali i zawsze ma przesunięcie w dół oraz miękkie rozmycie. Kolorowe poświaty bez przesunięcia i cienie wymyślane dla pojedynczego elementu są zabronione.
 
 Ruch: przenikanie zdjęć (przezroczystość, 0.6 s, `ease`), wyłączone przy `prefers-reduced-motion: reduce`; zmiana tła i koloru zakładki na stronie konfiguracji (0.15 s); animowane ikony pogody (pliki SVG amCharts z własną animacją). Skali ruchu nie ma.
 
@@ -344,7 +370,7 @@ Ruch: przenikanie zdjęć (przezroczystość, 0.6 s, `ease`), wyłączone przy `
 
 Kafelki i duże panele mają łagodnie zaokrąglone narożniki (0.625rem, czyli 10px), a zawartość jest przycinana do tego kształtu. Elementy strony konfiguracji są nieco ostrzejsze: sekcje 8px, przyciski i zakładki 6px, pola formularza i małe przyciski 5px. Plakietki mają 0.1875rem (3px). Zakładki ustawień są zaokrąglone tylko u góry (6px 6px 0 0) i łączą się z panelem pod spodem.
 
-Ramki to linie włosowe 1px w granacie linii; w wierszach list linia jest tylko u dołu i znika w ostatnim widocznym wierszu. Jedyna grubsza krawędź to bursztynowy pasek 0.1875rem z lewej strony dzisiejszego wydarzenia oraz linia 2px pod rzędem zakładek ustawień.
+Ramki to linie włosowe 1px. Kafelek ma trzy kolory krawędzi (górna jaśniejsza, boczne, dolna ciemniejsza); pozostałe ramki są w granacie linii. W wierszach list linia jest tylko u dołu i znika w ostatnim widocznym wierszu. Jedyna grubsza krawędź to bursztynowy pasek 0.1875rem z lewej strony dzisiejszego wydarzenia oraz linia 2px pod rzędem zakładek ustawień.
 
 ## Components
 
@@ -352,15 +378,16 @@ Ramki to linie włosowe 1px w granacie linii; w wierszach list linia jest tylko 
 
 Podstawowa jednostka tablicy; wszystkie kafelki mają tę samą budowę.
 
-- **Kształt:** narożniki 0.625rem, ramka 1px w granacie linii, zawartość przycięta.
-- **Kolor:** tło granat kafelka.
+- **Kształt:** narożniki 0.625rem, ramka 1px w trzech kolorach krawędzi (górna jaśniejsza, dolna ciemniejsza), zawartość przycięta.
+- **Kolor:** tło granat kafelka, jaśniejsze od podłoża.
+- **Głębia:** cień poziomu 2, taki sam dla każdego kafelka.
 - **Budowa:** nagłówek u góry, pod nim treść wypełniająca resztę wysokości. Zegar i zdjęcia nie mają nagłówka; zdjęcie wypełnia cały kafelek (`object-fit: cover`).
 
 ### Nagłówek kafelka
 
 Jeden wiersz: ikona, tytuł i po prawej znaczniki stanu.
 
-- **Styl:** tło granat nagłówka, linia 1px u dołu, dopełnienie 0.375rem 0.75rem, tytuł w stylu Label (wersaliki), odstęp 0.375rem między ikoną a tytułem. Za długi tytuł jest skracany wielokropkiem.
+- **Styl:** tło granat nagłówka, linia 1px u dołu i cień poziomu 1 na treść pod spodem, dopełnienie 0.375rem 0.75rem, tytuł w stylu Label (wersaliki), odstęp 0.375rem między ikoną a tytułem. Za długi tytuł jest skracany wielokropkiem.
 - **Znacznik nieaktualnych danych:** ikona zegara i tekst „dane z 12:26” w przygaszonym bursztynie, 0.78rem, bez wersalików. Pojawia się tylko wtedy, gdy dane są stare.
 - **Licznik „+N”:** liczba ukrytych pozycji, mono, pogrubiona, w stali zmierzchu. Pojawia się tylko wtedy, gdy coś się nie zmieściło.
 - **Nagłówek przystanku** (kafelek odjazdów): to samo tło, dopełnienie 0.375rem 0.875rem; nazwa przystanku w stylu Title w błękicie przystankowym, obok symbol słupka (mono, 0.72rem) i plakietka danych na żywo (wersaliki, 0.6rem, tło granat linii, narożniki 0.1875rem).
@@ -369,7 +396,7 @@ Jeden wiersz: ikona, tytuł i po prawej znaczniki stanu.
 
 Komponent rozpoznawczy tablicy.
 
-- **Nagłówek kolumn:** tło granat linii, styl Label small.
+- **Nagłówek kolumn:** tło granat linii, styl Label small, cień poziomu 1 na wiersze pod spodem.
 - **Wiersz:** minimalna wysokość 1.75rem, wiersze dzielą wysokość kafelka po równo; tła naprzemienne (nieparzyste granat wiersza, parzyste granat kafelka), linia 1px u dołu.
 - **Komórki:** numer linii w bursztynie; godzina rozkładowa w bieli rozkładowej; kierunek w stylu Body; położenie pojazdu pogrubione, w błękicie, gdy znane na żywo.
 - **Stany minut:** na żywo (zieleń), z rozkładu (stal rozkładowa), dojeżdża (bursztyn), na przystanku (czerwień).
@@ -380,7 +407,7 @@ Komponent rozpoznawczy tablicy.
 
 - **Budowa:** etykieta daty w stylu Label small, pod nią godzina (mono, bursztyn) i tytuł w stylu Body; dopełnienie 0.375rem 0.625rem, linia 1px u dołu.
 - **Stany etykiety:** dziś i święto (czerwień), jutro (bursztyn), wkrótce (błękit), pozostałe (stal zmierzchu).
-- **Dziś:** tło w poświacie „dziś” i bursztynowa krawędź 0.1875rem z lewej.
+- **Dziś:** tło w poświacie „dziś” i bursztynowa krawędź 0.1875rem z lewej; etykieta w czerwieni etykiety „dziś”.
 
 ### Wywóz odpadów, pogoda, sport, zegar
 
@@ -391,7 +418,7 @@ Komponent rozpoznawczy tablicy.
 
 ### Pasek statusu
 
-Stały pasek u dołu ekranu (wysokość 1.75rem, tło granat kafelka, linia 1px u góry, styl Caption w stali zmierzchu). Zawiera stan danych, źródła i odnośniki w bursztynie.
+Stały pasek u dołu ekranu (wysokość 1.75rem, styl Caption w stali zmierzchu). Nie ma własnego tła ani linii: tekst leży bezpośrednio na podłożu. Zawiera stan danych, źródła i odnośniki w bursztynie.
 
 ### Przyciski (strona konfiguracji)
 
@@ -404,21 +431,21 @@ Trzy warianty, wszystkie bez ramki, z wypełnieniem; kolory w części Colors.
 
 ### Pola formularza
 
-Tło w kolorze strony, ramka 1px (granat linii / #7d7364), narożniki 5px, dopełnienie 6px 9px, styl Form. Po uzyskaniu fokusu ramka zmienia się na bursztyn. Tekst zastępczy w stali zmierzchu. Lista podpowiedzi pod polem ma tło granat kafelka, tę samą ramkę, narożniki 5px tylko u dołu; podświetlona pozycja ma tło granat linii.
+Tło w kolorze strony, ramka 1px (granat linii / #7d7364), narożniki 5px, dopełnienie 6px 9px, styl Form. Po uzyskaniu fokusu ramka zmienia się na bursztyn. Tekst zastępczy w stali zmierzchu. Lista podpowiedzi pod polem ma tło granat kafelka, tę samą ramkę, cień poziomu 3, narożniki 5px tylko u dołu; podświetlona pozycja ma tło granat linii.
 
 ### Nawigacja (strona konfiguracji)
 
 - **Zakładki ustawień:** rząd nad linią 2px; nieaktywna w stali zmierzchu (po najechaniu tło granat linii i tekst podstawowy), aktywna z tłem granat wiersza, pogrubionym bursztynowym tekstem i ramką 1px, która zlewa się z panelem.
 - **Zakładki tablic:** osobne przyciski z ramką 1px, narożniki 6px, dopełnienie 6px 14px; aktywna ma tło granat nagłówka, bursztynowy tekst i bursztynową ramkę. Tablica domyślna ma dopisek z ikoną gwiazdki.
-- **Sekcja ustawień:** tło granat wiersza, ramka 1px, narożniki 8px, dopełnienie 14px 16px, tytuł 0.72rem wersalikami w stali zmierzchu.
+- **Sekcja ustawień:** tło granat wiersza, ramka 1px, cień poziomu 2, narożniki 8px, dopełnienie 14px 16px, tytuł 0.72rem wersalikami w stali zmierzchu.
 
 ### Edytor układu
 
-Siatka 12 × 16 z kropkami w narożnikach komórek (jaśniejszymi podczas przeciągania) i odstępem 4px. Kafelek modułu ma tło granat nagłówka, bursztynową ramkę 1px, narożniki 6px, nagłówek z bursztynową poświatą oraz bursztynowy trójkątny uchwyt zmiany rozmiaru w prawym dolnym rogu. Paleta modułów to lista przycisków z ikoną w bursztynie (narożniki 7px, dopełnienie 9px 12px); po najechaniu ramka staje się bursztynowa.
+Siatka 12 × 16 z kropkami w narożnikach komórek (jaśniejszymi podczas przeciągania) i odstępem 4px. Kafelek modułu ma tło granat nagłówka, bursztynową ramkę 1px, narożniki 6px, nagłówek z bursztynową poświatą oraz bursztynowy trójkątny uchwyt zmiany rozmiaru w prawym dolnym rogu; ma cień poziomu 1, a podczas przeciągania cień poziomu 3. Paleta modułów to lista przycisków z ikoną w bursztynie (narożniki 7px, dopełnienie 9px 12px); po najechaniu ramka staje się bursztynowa.
 
 ### Okno wyboru przystanku
 
-Wyśrodkowany panel (szerokość 460px, narożniki 10px, ramka 1px, tło granat kafelka) na przyciemnionym tle. Wybrany słupek ma bursztynową ramkę i tło w poświacie „dziś”.
+Wyśrodkowany panel (szerokość 460px, narożniki 10px, ramka 1px, tło granat kafelka, cień poziomu 4) na przyciemnionym tle. Wybrany słupek ma bursztynową ramkę i tło w poświacie „dziś”.
 
 ### Ikony
 
@@ -428,7 +455,8 @@ Ikony interfejsu to własny podzbiór Font Awesome Free 6.5.1 (styl solid), host
 
 ### Do:
 
-- **Do** nadawaj każdemu kafelkowi tę samą budowę: tło granat kafelka, ramka 1px, narożniki 0.625rem, nagłówek w stylu Label.
+- **Do** nadawaj każdemu kafelkowi tę samą budowę: tło granat kafelka, ramka 1px, cień poziomu 2, narożniki 0.625rem, nagłówek w stylu Label.
+- **Do** bierz cień z czterostopniowej skali (`--shadow-1` do `--shadow-4`) i zachowuj kolejność planów: podłoże, kafelek, okno.
 - **Do** używaj koloru znaczeniowego tylko z jego znaczeniem: bursztyn (linia, godzina, jutro), zieleń (na żywo, dobrze), czerwień (dziś, spóźnione, źle), błękit (gdzie).
 - **Do** definiuj każdy nowy kolor jako właściwość CSS z wartością dla obu motywów, w `:root` i `[data-theme="light"]`.
 - **Do** sprawdzaj kontrast każdego tekstu na każdym jego tle w obu motywach; minimum to 4,5:1 (WCAG AA).
@@ -442,7 +470,8 @@ Ikony interfejsu to własny podzbiór Font Awesome Free 6.5.1 (styl solid), host
 
 - **Don't** upodabniaj tablicy do panelu sterowania smart home: ekranu pełnego przełączników, suwaków i ikon urządzeń.
 - **Don't** upodabniaj tablicy do ekranu reklamowego ani telewizyjnego: dużo ruchu, jaskrawe kolory, animacje, przewijane paski.
-- **Don't** wyróżniaj jednego kafelka kosztem pozostałych większą ramką, jaśniejszym tłem ani kolorem; kafelki są równe.
+- **Don't** wyróżniaj jednego kafelka kosztem pozostałych większą ramką, większym cieniem, jaśniejszym tłem ani kolorem; kafelki są równe.
+- **Don't** używaj cienia jako ozdoby: kolorowych poświat, cieni bez przesunięcia ani cieni spoza skali.
 - **Don't** wpisuj kolorów na sztywno w regułach komponentów; motywy różnią się wyłącznie wartościami właściwości CSS.
 - **Don't** dodawaj przewijania na tablicy ani nie zostawiaj wiersza uciętego w połowie.
 - **Don't** podawaj rozmiarów na tablicy w `px` poza liniami włosowymi 1px.

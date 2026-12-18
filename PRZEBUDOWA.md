@@ -11,10 +11,6 @@ Pytania, na które `PRODUCT.md` nie ma jeszcze odpowiedzi:
 
 ## Zostało do zrobienia
 
-### Wygląd: więcej głębi
-
-Kafelki są dziś płaskie (ramka 1 px, zaokrąglenie 10 px, bez cieni). Właściciel wybrał kierunek „więcej głębi" — cienie i warstwy. To zmiana kierunku wizualnego: wymaga zaprojektowania (wartości cieni dla obu motywów, zachowanie na monitorze w jasnym salonie), a punkt odniesienia jest w `PRODUCT.md` i `DESIGN.md`.
-
 ### Porządki w stylach
 
 Niespójności zauważone przy spisywaniu `DESIGN.md` — nie są błędami, ale rozmywają system:
@@ -34,7 +30,8 @@ Wszystko poniżej było mierzone w Chromium na komputerze, nie na Raspberry Pi z
 - skalowanie rozmiarów z ekranem (czcionki systemowe Pi mogą mieć inne szerokości),
 - przenikanie zdjęć przy zmianie (płynność na Pi przy dużych plikach),
 - dopasowanie liczby wierszy do kafelka przy prawdziwych danych,
-- ekrany o proporcjach innych niż 16:9: rozmiar tekstu wyznacza węższy wymiar, więc na wyższym ekranie w kafelkach zostaje wolne miejsce w pionie.
+- ekrany o proporcjach innych niż 16:9: rozmiar tekstu wyznacza węższy wymiar, więc na wyższym ekranie w kafelkach zostaje wolne miejsce w pionie,
+- głębia kafelków: w motywie ciemnym kafelek różni się od podłoża tylko o kilka stopni jasności, a tanie panele gubią różnice w ciemnych tonach; cienie w motywie jasnym warto obejrzeć przy świetle dziennym w salonie.
 
 ### Komunikacja (GTFS)
 
@@ -88,3 +85,4 @@ Dla porządku — szczegóły są w historii gałęzi.
 - Przełączanie motywu i tablicy można ograniczyć do adresów kiosku (`kiosk_ips`); z innych adresów wymaga hasła.
 - Spisane `PRODUCT.md` (z odpowiedzi właściciela) i `DESIGN.md` (z obecnego kodu).
 - Testy automatyczne (`pytest`).
+- Wygląd „więcej głębi": trzy plany (podłoże, kafelek, okno), czterostopniowa skala cieni, w motywie jasnym kafelek jaśniejszy od podłoża, pasek statusu bez własnej belki; opis w `DESIGN.md`, część „Elevation & Depth".
