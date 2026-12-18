@@ -21,9 +21,10 @@ import threading
 import time
 import zipfile
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
+from zoneinfo import ZoneInfo
 import requests
 
 log = logging.getLogger(__name__)
@@ -32,6 +33,10 @@ GTFS_LIST_URL  = "https://www.ztm.poznan.pl/otwarte-dane/gtfsfiles/"
 GTFS_BASE_URL  = "https://www.ztm.poznan.pl/pl/dla-deweloperow/getGTFSFile/?file="
 CACHE_PATH      = Path("gtfs_cache.zip")
 CACHE_PREV_PATH = Path("gtfs_cache_prev.zip")
+# Paczki pobrane, ale jeszcze niewczytane — zastępują kopie powyżej dopiero
+# po udanym wczytaniu, żeby zły plik z sieci nie zniszczył dobrej kopii.
+CACHE_NEW_PATH      = Path("gtfs_cache_new.zip")
+CACHE_PREV_NEW_PATH = Path("gtfs_cache_prev_new.zip")
 VEHICLE_DICT_URL = "https://www.ztm.poznan.pl/pl/dla-deweloperow/getGtfsRtFile/?file=vehicle_dictionary.csv"
 
 # stop_times.txt (~1,1 mln wierszy) trzymamy w SQLite zamiast w RAM — na RPi
@@ -46,6 +51,31 @@ DB_TMP_PATH = Path("gtfs_static.db.new")
 # (lub paczce nie obejmującej dziś) blokowało wątek na pobieraniu i parsowaniu.
 RETRY_AFTER_FAIL = 900    # 15 min po nieudanym pobraniu/parsowaniu
 RETRY_NOT_FRESH  = 3600   # 1 h po udanym ładowaniu paczki, która nie obejmuje dziś
+
+# Strefa rozkładu ZTM: godziny w GTFS to czas zegarowy w Poznaniu, niezależnie
+# od strefy systemu (ten sam wzorzec co TZ_LOCAL w calendar_ical.py).
+TZ_ROZKLADU = ZoneInfo("Europe/Warsaw")
+
+# O tyle cofamy próg SQL (porównanie tekstowe czasów GTFS): wiosną kurs
+# z nieistniejącej godziny 02:xx odjeżdża naprawdę o 03:xx, więc próg równy
+# bieżącej godzinie zegarowej wyciąłby go, zanim odjedzie. Dokładny odsiew
+# robi porównanie chwil bezwzględnych.
+ZAPAS_ZMIANY_CZASU = timedelta(hours=1)
+
+
+def _chwila(zegarowy: datetime) -> datetime:
+    """Naiwny czas zegarowy strefy rozkładu → chwila w UTC (świadomy datetime).
+
+    Godzina nieistniejąca (wiosna) daje chwilę o godzinę późniejszą na zegarze,
+    podwójna (jesień) — pierwsze wystąpienie (fold=0)."""
+    return zegarowy.replace(tzinfo=TZ_ROZKLADU).astimezone(timezone.utc)
+
+
+def _prog_gtfs(od_polnocy: timedelta) -> str:
+    """Przesunięcie od północy doby usługi jako tekst HH:MM:SS (HH może być >= 24),
+    porównywalny tekstowo z czasami w stop_times."""
+    sek = max(0, int(od_polnocy.total_seconds()))
+    return f"{sek // 3600:02d}:{sek % 3600 // 60:02d}:{sek % 60:02d}"
 
 
 @dataclass(frozen=True)
@@ -206,12 +236,7 @@ class GTFSStatic:
             log.info("Pobieram paczkę GTFS na %s…", today)
             try:
                 prev_url, curr_url = self._find_package_urls()
-                self._download_file(curr_url, CACHE_PATH)
-                if prev_url:
-                    self._download_file(prev_url, CACHE_PREV_PATH)
-                else:
-                    CACHE_PREV_PATH.unlink(missing_ok=True)
-                self._parse_zip()
+                self._download_and_load(prev_url, curr_url)
                 self._load_vehicle_dict()
                 self._current_package_url = curr_url
             except Exception as e:
@@ -235,8 +260,10 @@ class GTFSStatic:
                             RETRY_NOT_FRESH)
 
     def _load_from_cache(self) -> bool:
-        """Zimny start bez sieci: wczytaj lokalną kopię gtfs_cache.zip z poprzedniego
-        uruchomienia. Back-off ustawiony przez nieudaną próbę sieciową zostaje."""
+        """Zimny start bez sieci: wczytaj lokalne kopie (gtfs_cache.zip i, jeśli
+        jest, gtfs_cache_prev.zip) z poprzedniego uruchomienia. Kopie na dysku
+        zawsze przeszły już udane wczytanie. Back-off ustawiony przez nieudaną
+        próbę sieciową zostaje."""
         if not CACHE_PATH.exists():
             return False
         try:
@@ -253,7 +280,8 @@ class GTFSStatic:
         """Sprawdź, czy pojawiła się nowa paczka GTFS (inny URL niż aktualnie załadowana).
 
         Wywoływane raz na dobę przez watcher (nocą). Przy wykryciu nowej paczki
-        pobiera ją razem z poprzednią (dla kursów nocnych), parsuje i podmienia dane.
+        pobiera ją razem z poprzednią (dla kursów nocnych), parsuje i podmienia dane;
+        kopie na dysku zastępowane są dopiero po udanym wczytaniu.
         Zwraca True jeśli załadowano nową paczkę, False jeśli nic się nie zmieniło.
         Błędy sieci propagują się do wywołującego.
         """
@@ -265,12 +293,7 @@ class GTFSStatic:
                 return False
 
             log.info("GTFS: wykryto nową paczkę (%s), pobieram…", curr_url)
-            self._download_file(curr_url, CACHE_PATH)
-            if prev_url:
-                self._download_file(prev_url, CACHE_PREV_PATH)
-            else:
-                CACHE_PREV_PATH.unlink(missing_ok=True)
-            self._parse_zip()
+            self._download_and_load(prev_url, curr_url)
             self._load_vehicle_dict()
             self._current_package_url = curr_url
             self._next_attempt_ts = 0.0
@@ -332,10 +355,45 @@ class GTFSStatic:
         log.info("Paczka poprzednia: %s", prev_url)
         return prev_url, curr_url
 
+    def _download_and_load(self, prev_url: Optional[str], curr_url: str):
+        """Pobierz paczkę bieżącą (i poprzednią) obok dotychczasowych kopii,
+        wczytaj je i dopiero po udanym wczytaniu zastąp nimi kopie na dysku.
+        Przy każdym błędzie kopie lokalne i dane w pamięci zostają bez zmian.
+
+        Wołać pod _build_lock (metoda sama go nie bierze)."""
+        if not curr_url:
+            raise RuntimeError("Brak paczki GTFS na liście ZTM")
+        try:
+            self._download_file(curr_url, CACHE_NEW_PATH)
+            if prev_url:
+                self._download_file(prev_url, CACHE_PREV_NEW_PATH)
+            self._parse_zip(CACHE_NEW_PATH,
+                            CACHE_PREV_NEW_PATH if prev_url else None)
+        except Exception:
+            CACHE_NEW_PATH.unlink(missing_ok=True)
+            CACHE_PREV_NEW_PATH.unlink(missing_ok=True)
+            raise
+        # Dane w pamięci są już nowe i poprawne — błąd podmiany plików nie może
+        # ich cofać; na dysku zostaje poprzednia kopia (następny start wczyta ją).
+        try:
+            os.replace(CACHE_NEW_PATH, CACHE_PATH)
+            if prev_url:
+                os.replace(CACHE_PREV_NEW_PATH, CACHE_PREV_PATH)
+            else:
+                CACHE_PREV_PATH.unlink(missing_ok=True)
+                # pozostałość po przerwanym wcześniejszym pobieraniu
+                CACHE_PREV_NEW_PATH.unlink(missing_ok=True)
+        except OSError as e:
+            log.warning("Nie udało się zastąpić lokalnych kopii GTFS nową paczką: %s "
+                        "(na dysku zostaje poprzednia kopia, dane w pamięci są nowe)", e)
+            CACHE_NEW_PATH.unlink(missing_ok=True)
+            CACHE_PREV_NEW_PATH.unlink(missing_ok=True)
+
     def _download_file(self, url: str, path: Path):
         """Pobierz plik GTFS pod wskazaną ścieżkę."""
-        # Pobieramy do pliku tymczasowego i podmieniamy atomowo po zakończeniu —
-        # zip na dysku jest zawsze kompletny, także po przerwanym pobieraniu.
+        # Pobieramy do pliku tymczasowego (*.zip.part) i podmieniamy atomowo po
+        # zakończeniu — plik pod `path` jest zawsze kompletny, a przy przerwanym
+        # pobieraniu zostaje nietknięty.
         tmp = path.with_suffix(".zip.part")
         try:
             r = requests.get(url, timeout=60, stream=True)
@@ -371,14 +429,24 @@ class GTFSStatic:
             conn.close()
             time.sleep(0.05)
 
-    def _parse_zip(self):
-        """Wczytaj paczkę z CACHE_PATH (+ nocne z CACHE_PREV_PATH) i opublikuj
-        jako nową migawkę — dopiero po pełnym sukcesie. W razie błędu
-        poprzednia paczka (słowniki i baza) zostaje w użyciu."""
-        self._snap = self._build_snapshot()
+    def _parse_zip(self, curr: Optional[Path] = None, prev: Optional[Path] = None):
+        """Wczytaj paczkę `curr` (+ nocne kursy z `prev`) i opublikuj jako nową
+        migawkę — dopiero po pełnym sukcesie. W razie błędu poprzednia paczka
+        (słowniki i baza) zostaje w użyciu.
 
-    def _build_snapshot(self) -> _Snapshot:
-        """Zbuduj kompletną migawkę poza obiegiem.
+        Bez argumentów (zimny start z kopii lokalnej): curr = CACHE_PATH,
+        prev = CACHE_PREV_PATH, o ile istnieje. Z podanym `curr` poprzednia
+        paczka jest dokładnie taka, jak podano (None = brak, nie sięgamy wtedy
+        po CACHE_PREV_PATH)."""
+        if curr is None:
+            curr = CACHE_PATH
+            prev = CACHE_PREV_PATH if CACHE_PREV_PATH.exists() else None
+        self._snap = self._build_snapshot(curr, prev)
+
+    def _build_snapshot(self, curr: Path, prev: Optional[Path]) -> _Snapshot:
+        """Zbuduj kompletną migawkę poza obiegiem z paczki `curr` i (opcjonalnie)
+        poprzedniej paczki `prev` (kursy nocne). Pusta paczka (brak przystanków
+        z kodem, kursów lub godzin odjazdów) to ValueError.
 
         stop_times.txt trafia do SQLite (DB_TMP_PATH), budowanej od zera i
         podmienianej atomowo (os.replace) na DB_PATH dopiero po sukcesie.
@@ -404,7 +472,7 @@ class GTFSStatic:
                 )
             """)
 
-            with zipfile.ZipFile(CACHE_PATH) as zf:
+            with zipfile.ZipFile(curr) as zf:
                 log.debug("Pliki w ZIP: %s", zf.namelist())
                 feed_start, feed_end, start_known = self._parse_feed_info(zf)
                 id_to_name, code_to_id, id_to_code = self._parse_stops(zf)
@@ -412,7 +480,11 @@ class GTFSStatic:
                 trips     = self._parse_trips(zf)
                 calendar  = self._parse_calendar(zf)
                 cal_dates = self._parse_calendar_dates(zf)
-                self._parse_stop_times(zf, conn)
+                n_wierszy = self._parse_stop_times(zf, conn)
+
+            if not code_to_id or not trips or not n_wierszy:
+                raise ValueError("Paczka GTFS jest pusta "
+                                 "(brak przystanków, kursów lub godzin odjazdów)")
 
             prev_calendar:  dict = {}
             prev_cal_dates: dict = {}
@@ -421,7 +493,7 @@ class GTFSStatic:
 
             # Doładuj nocne kursy z poprzedniej paczki (godziny >= 24:00).
             # Brak poprzedniej paczki = brak danych nocnych (nic ze starej).
-            if CACHE_PREV_PATH.exists():
+            if prev is not None:
                 log.info("Doładowuję nocne kursy z poprzedniej paczki…")
                 # Jedyna noc, w której te wiersze są używane, to ostatnia doba
                 # przed początkiem ważności bieżącej paczki.
@@ -430,7 +502,7 @@ class GTFSStatic:
                 else:
                     noc_dnia = date.today() - timedelta(days=1)
                 nocne = self._merge_overnight_from_prev(
-                    conn, noc_dnia, trips, routes, id_to_name)
+                    conn, prev, noc_dnia, trips, routes, id_to_name)
                 trips          = nocne["trips"]
                 routes         = nocne["routes"]
                 prev_calendar  = nocne["prev_calendar"]
@@ -570,9 +642,10 @@ class GTFSStatic:
 
         Bez materializacji całego pliku w RAM: czytamy wiersz po wierszu
         z ZIP-a i wstawiamy batchami (executemany), żeby nie trzymać
-        ~1,1 mln dictów na raz jak dawniej.
+        ~1,1 mln dictów naraz. Zwraca liczbę wstawionych wierszy.
         """
         BATCH_SIZE = 8000
+        wstawione = 0
         batch: list[tuple] = []
         with zf.open("stop_times.txt") as raw:
             text = io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")
@@ -588,6 +661,7 @@ class GTFSStatic:
                     seq,
                     0,
                 ))
+                wstawione += 1
                 if len(batch) >= BATCH_SIZE:
                     conn.executemany(
                         "INSERT INTO stop_times "
@@ -603,6 +677,7 @@ class GTFSStatic:
                     "VALUES (?, ?, ?, ?, ?, ?)",
                     batch,
                 )
+        return wstawione
 
     def _load_vehicle_dict(self):
         """Pobierz i załaduj słownik pojazdów."""
@@ -681,15 +756,25 @@ class GTFSStatic:
         params: tuple,
         service_day: date,
         active: Callable[[str], bool],
-        now: datetime,
+        now_utc: datetime,
         cap: int,
         until: Optional[datetime] = None,
     ) -> list:
         """Przejdź wiersze jednego źródła (dnia usługi) w kolejności czasu GTFS
-        i zwróć do `cap` kandydatów (abs_czas, trip_id, trip, dep, seq, overnight).
+        i zwróć do `cap` kandydatów (chwila_utc, trip_id, trip, dep, seq, overnight).
 
-        abs_czas = północ dnia usługi + czas GTFS; odrzucamy już odjechane
-        (abs_czas < now) oraz — gdy podano `until` — późniejsze niż granica."""
+        Chwila odjazdu = północ dnia usługi + czas GTFS, czyli czas zegarowy
+        w strefie rozkładu (Europe/Warsaw) przeliczony na UTC: godzina
+        nieistniejąca (wiosna) to chwila o godzinę późniejsza na zegarze,
+        podwójna (jesień) — pierwsze wystąpienie. Odrzucamy już odjechane
+        (chwila < now_utc) oraz — gdy podano `until` (chwila UTC) — późniejsze
+        niż granica. Porównania wyłącznie na chwilach w UTC.
+
+        Wiersze przychodzą w kolejności czasu GTFS. Od kolejności chwil różni
+        się ona tylko w godzinie wiosennej zmiany czasu (02:xx wypada po 03:00),
+        więc przerwanie po `cap` lub `until` może wtedy pominąć kurs z samego
+        końca listy — przy `cap` wielokrotnie większym od liczby pokazywanych
+        wierszy nie zmienia to tego, co widać na tablicy."""
         midnight = datetime(service_day.year, service_day.month, service_day.day)
         found: list = []
         for trip_id, dep, seq, overnight in conn.execute(sql, params):
@@ -699,16 +784,16 @@ class GTFSStatic:
             if not trip:
                 continue
             try:
-                abs_dt = midnight + self._gtfs_offset(dep)
+                abs_utc = _chwila(midnight + self._gtfs_offset(dep))
             except (ValueError, IndexError):
                 continue
-            if abs_dt < now:
+            if abs_utc < now_utc:
                 continue
-            if until is not None and abs_dt > until:
+            if until is not None and abs_utc > until:
                 break
             if not active(trip["service_id"]):
                 continue
-            found.append((abs_dt, trip_id, trip, dep, seq, bool(overnight)))
+            found.append((abs_utc, trip_id, trip, dep, seq, bool(overnight)))
             if len(found) >= cap:
                 break
         return found
@@ -723,24 +808,42 @@ class GTFSStatic:
         Zwróć listę planowych odjazdów dla bollardu (stop_code) od from_time.
         Każdy element: {
             trip_id, line, direction, scheduled_departure (surowy czas GTFS),
-            scheduled_departure_str (rzeczywista godzina HH:MM), departure_ts
-            (absolutny czas planowego odjazdu, Unix timestamp w lokalnej strefie),
+            scheduled_departure_str (godzina HH:MM na zegarze w Poznaniu),
+            departure_ts (absolutny czas planowego odjazdu, Unix timestamp),
             seq, vehicle_id (puste bez RT), …
         }
 
-        Kandydaci pochodzą z trzech dób usługi (czas absolutny = północ doby
-        usługi + czas GTFS, a GTFS pozwala na godziny >= 24:00):
+        `from_time`: None (teraz), naiwny (czas zegarowy strefy rozkładu,
+        z uszanowaniem `fold`) albo świadomy (dowolna strefa).
+
+        Reguła czasu: czas z rozkładu jest czasem zegarowym w strefie
+        Europe/Warsaw; każdy odjazd ma JEDNĄ chwilę bezwzględną, z której
+        pochodzą naraz etykieta godziny, departure_ts, kolejność i odsiew
+        odjechanych. Godzina, której nie ma (wiosna), oznacza chwilę o godzinę
+        późniejszą na zegarze (02:30 → 03:30 czasu letniego); godzina podwójna
+        (jesień) oznacza pierwsze wystąpienie.
+
+        Kandydaci pochodzą z trzech dób usługi (chwila = północ doby usługi
+        + czas GTFS wg reguły wyżej, a GTFS pozwala na godziny >= 24:00):
           1. dzisiejsza doba — czas GTFS >= teraz (także wpisy >= 24:00),
           2. wczorajsza doba — czas GTFS >= teraz + 24 h (kursy po północy);
              z bieżącej paczki albo, gdy wczoraj jest przed początkiem jej
              ważności, z wierszy overnight poprzedniej paczki (nigdy z obu),
           3. jutrzejsza doba — tylko tyle, ile potrzeba do wypełnienia limitu.
-        Wynik: nieodjechane, posortowane po czasie absolutnym, obcięte do limitu.
+        Progi SQL są cofnięte o ZAPAS_ZMIANY_CZASU (dokładny odsiew robi
+        porównanie chwil). Wynik: nieodjechane, posortowane po chwili,
+        obcięte do limitu.
         """
         self.ensure_loaded()
-        now = from_time or datetime.now()
-        now_s = now.replace(microsecond=0)
-        today = now.date()
+        if from_time is None:
+            now_utc = datetime.now(timezone.utc)
+        elif from_time.tzinfo is None:
+            now_utc = _chwila(from_time)
+        else:
+            now_utc = from_time.astimezone(timezone.utc)
+        now_utc = now_utc.replace(microsecond=0)
+        now_lok = now_utc.astimezone(TZ_ROZKLADU)
+        today = now_lok.date()
         yesterday = today - timedelta(days=1)
         tomorrow = today + timedelta(days=1)
 
@@ -763,51 +866,56 @@ class GTFSStatic:
                         "WHERE stop_id = ? AND overnight = ? AND departure >= ? "
                         "ORDER BY departure")
 
+            od_polnocy = timedelta(hours=now_lok.hour, minutes=now_lok.minute,
+                                   seconds=now_lok.second)
+            prog_dzis = _prog_gtfs(od_polnocy - ZAPAS_ZMIANY_CZASU)
+
             # 1. Dzisiejsza doba usługi (z wpisami >= 24:00 włącznie)
             kandydaci = self._collect_departures(
-                conn, snap, base_sql, (stop_id, 0, now.strftime("%H:%M:%S")),
-                today, czynna_biezaca(today), now_s, limit)
+                conn, snap, base_sql, (stop_id, 0, prog_dzis),
+                today, czynna_biezaca(today), now_utc, limit)
 
             # 2. Wczorajsza doba usługi — kursy po północy (czas GTFS >= teraz + 24 h)
-            prog_wczoraj = f"{now.hour + 24:02d}:{now.strftime('%M:%S')}"
+            prog_wczoraj = _prog_gtfs(od_polnocy + timedelta(hours=24)
+                                      - ZAPAS_ZMIANY_CZASU)
             wczoraj_z_poprzedniej = (snap.feed_start_known
                                      and snap.feed_start is not None
                                      and yesterday < snap.feed_start)
             if wczoraj_z_poprzedniej:
                 kandydaci += self._collect_departures(
                     conn, snap, base_sql, (stop_id, 1, prog_wczoraj),
-                    yesterday, czynna_poprzednia(yesterday), now_s, limit)
+                    yesterday, czynna_poprzednia(yesterday), now_utc, limit)
             else:
                 kandydaci += self._collect_departures(
                     conn, snap, base_sql, (stop_id, 0, prog_wczoraj),
-                    yesterday, czynna_biezaca(yesterday), now_s, limit)
+                    yesterday, czynna_biezaca(yesterday), now_utc, limit)
             kandydaci.sort(key=lambda c: c[0])
 
             # 3. Jutrzejsza doba usługi (czas GTFS < 24:00) — tylko gdy któryś
             # jej odjazd może się zmieścić w pierwszych `limit` wynikach.
             granica = kandydaci[limit - 1][0] if len(kandydaci) >= limit else None
-            pocz_jutra = datetime(tomorrow.year, tomorrow.month, tomorrow.day)
+            pocz_jutra = _chwila(datetime(tomorrow.year, tomorrow.month, tomorrow.day))
             if granica is None or granica > pocz_jutra:
                 kandydaci += self._collect_departures(
                     conn, snap,
                     "SELECT trip_id, departure, seq, overnight FROM stop_times "
                     "WHERE stop_id = ? AND overnight = 0 AND departure < '24:00:00' "
                     "ORDER BY departure",
-                    (stop_id,), tomorrow, czynna_biezaca(tomorrow), now_s,
+                    (stop_id,), tomorrow, czynna_biezaca(tomorrow), now_utc,
                     limit, until=granica)
                 kandydaci.sort(key=lambda c: c[0])
         finally:
             conn.close()
 
         results = []
-        for abs_dt, trip_id, trip, dep, seq, overnight in kandydaci[:limit]:
+        for abs_utc, trip_id, trip, dep, seq, overnight in kandydaci[:limit]:
             results.append({
                 "trip_id":                trip_id,
                 "line":                   snap.routes.get(trip["route_id"], "?"),
                 "direction":              trip["headsign"],
                 "scheduled_departure":    dep,
-                "scheduled_departure_str": abs_dt.strftime("%H:%M"),
-                "departure_ts":           abs_dt.timestamp(),
+                "scheduled_departure_str": abs_utc.astimezone(TZ_ROZKLADU).strftime("%H:%M"),
+                "departure_ts":           abs_utc.timestamp(),
                 "seq":                    seq,
                 "vehicle_id":             "",
                 "vehicle_info":           {},
@@ -822,19 +930,20 @@ class GTFSStatic:
     def _merge_overnight_from_prev(
         self,
         conn: sqlite3.Connection,
+        prev_path: Path,
         noc_dnia: date,
         cur_trips: dict,
         cur_routes: dict,
         stop_id_to_name: dict,
     ) -> dict:
         """
-        Z poprzedniej paczki GTFS załaduj tylko kursy nocne (departure >= 24:00)
+        Z poprzedniej paczki GTFS (`prev_path`) załaduj tylko kursy nocne (departure >= 24:00)
         aktywne w dobie `noc_dnia`. Dodaje je do stop_times (SQLite, overnight=1,
         trip_id z prefiksem prev_). Nic w self nie jest modyfikowane — zwraca
         słownik z kopiami trips/routes powiększonymi o kursy nocne oraz danymi
         kalendarza i mapowań poprzedniej paczki.
         """
-        with zipfile.ZipFile(CACHE_PREV_PATH) as zf:
+        with zipfile.ZipFile(prev_path) as zf:
             prev_trips = self._parse_trips(zf)
             prev_routes = self._parse_routes(zf)
             prev_calendar = self._parse_calendar(zf)

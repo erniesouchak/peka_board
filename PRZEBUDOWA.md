@@ -25,9 +25,8 @@ Wszystko poniżej było mierzone w Chromium na komputerze, nie na Raspberry Pi z
 
 ### Komunikacja (GTFS)
 
-- **Uszkodzona paczka na dysku.** `_download_file()` zapisuje nową paczkę w miejsce `gtfs_cache.zip` przed jej sprawdzeniem. Uszkodzone pobranie nie psuje danych w pamięci (zostaje poprzednia paczka), ale po restarcie zimny start czyta już uszkodzony plik. Naprawa: pobierać do pliku tymczasowego i podmieniać dopiero po udanym wczytaniu.
-- **Zmiana czasu.** Bezwzględny czas odjazdu to północ doby rozkładowej plus czas z rozkładu, bez korekty na noc zmiany czasu (dwie noce w roku, kursy między 2:00 a 3:00).
-- **Równoległe odczyty podczas przeładowania paczki** są sprawdzone tylko testem jednowątkowym.
+- **Noc zmiany czasu — co naprawdę jeździ.** Tablica liczy każdy odjazd jako jedną chwilę: godzina, której nie ma (wiosną 02:xx), jest pokazywana jako 03:xx, a godzina podwójna (jesienią 02:xx) jako pierwsze wystąpienie. Z samego rozkładu nie wynika, czy ZTM kursy z tej godziny realizuje, przesuwa czy powtarza — przewoźnicy robią to różnie. Do sprawdzenia w komunikacie ZTM przy najbliższej zmianie czasu (28 marca 2027).
+- **Kolejność w godzinie wiosennej zmiany czasu.** Wiersze z bazy idą w kolejności godzin rozkładowych, a ta w tej jednej godzinie różni się od kolejności chwil. Przy 20 pobieranych odjazdach na słupek i najwyżej 5 pokazywanych nie zmienia to tablicy; mogłoby pominąć kurs z końca listy 20.
 
 ### Wspólny kod pobierania
 
@@ -76,4 +75,5 @@ Dla porządku — szczegóły są w historii gałęzi.
 - Spisane `PRODUCT.md` (z odpowiedzi właściciela) i `DESIGN.md` (z obecnego kodu).
 - Testy automatyczne (`pytest`).
 - Wygląd „więcej głębi": trzy plany (podłoże, kafelek, okno), czterostopniowa skala cieni, w motywie jasnym kafelek jaśniejszy od podłoża, pasek statusu bez własnej belki; opis w `DESIGN.md`, część „Elevation & Depth".
+- Komunikacja (GTFS): pobrana paczka zastępuje kopię na dysku dopiero po udanym wczytaniu (zły albo pusty plik z sieci nie niszczy kopii używanej przy starcie bez sieci); odjazdy liczone w strefie Europe/Warsaw niezależnie od strefy systemu, z jedną chwilą na odjazd także w noc zmiany czasu; test odczytów z wielu wątków podczas przeładowań paczki (błędu nie wykrył).
 - Porządki w stylach: kroje IBM Plex dołączone lokalnie, skala pisma w pięciu stopniach, trzy poziomy koloru tekstu, cztery zaokrąglenia, kolory ikon odpadów z tokenów motywu (osobne dla jasnego i ciemnego), usunięte pozostałości przewijania, ikony pogody nieruchome przy ograniczeniu ruchu, strona konfiguracji w tych samych tokenach i jednostkach.
