@@ -74,6 +74,10 @@
       -ms-animation-iteration-count: infinite;
           animation-iteration-count: infinite;
 }
+/* Ograniczenie ruchu: ikona nieruchoma, gdy system prosi o mniej animacji */
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; -webkit-animation: none !important; }
+}
         ]]></style>
     </defs>
     <g filter="url(#blur)" id="rainy-7">

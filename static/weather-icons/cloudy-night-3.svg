@@ -175,6 +175,10 @@
       -ms-animation-iteration-count: 1;
           animation-iteration-count: 1;
 }
+/* Ograniczenie ruchu: ikona nieruchoma, gdy system prosi o mniej animacji */
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; -webkit-animation: none !important; }
+}
         ]]></style>
     </defs>
     <g filter="url(#blur)" id="cloudy-night-3">

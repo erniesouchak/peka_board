@@ -140,3 +140,22 @@ def test_last_success_ts_z_cache_to_data_ostatniej_weryfikacji(monkeypatch):
     w = WasteSchedule()
     w._load_cache("V")
     assert w.last_success_ts == datetime(2026, 12, 15).timestamp()
+
+
+# ── Pozycje wywozu w API ──────────────────────────────────────────────────────
+
+def test_pozycje_maja_rodzaj_z_dozwolonego_zbioru_i_nie_maja_koloru(monkeypatch):
+    _przypnij_date(monkeypatch, date(2026, 12, 18))
+    w = WasteSchedule()
+    w._schedule = {"2026-12-18": ["zmieszane", "szkło", "tworzywa", "papier",
+                                  "wielkogabarytowe", "bio", "nieznana"]}
+    pozycje = w.get_upcoming(0)[0]["items"]
+    assert len(pozycje) == 7
+    dozwolone = {"zmieszane", "szklo", "tworzywa", "papier", "gabaryty", "bio", "inne"}
+    for p in pozycje:
+        assert p["kind"] in dozwolone
+        assert "color" not in p
+        assert set(p) == {"type", "icon", "kind", "label"}
+    assert {p["type"]: p["kind"] for p in pozycje}["nieznana"] == "inne"
+    assert {p["type"]: p["kind"] for p in pozycje}["wielkogabarytowe"] == "gabaryty"
+    assert {p["type"]: p["kind"] for p in pozycje}["szkło"] == "szklo"

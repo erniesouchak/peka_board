@@ -223,6 +223,7 @@ Testy nie łączą się z siecią i nie dotykają plików konfiguracji ani pami�
 
 - Ikony pogody: [amCharts Animated Weather Icons](https://www.amcharts.com/free-animated-svg-weather-icons/) (CC BY 4.0)
 - Ikony interfejsu: [Font Awesome Free 6.5.1](https://fontawesome.com) — kopia lokalna w `static/vendor/fontawesome/` (ikony CC BY 4.0, czcionka SIL OFL 1.1; pełna treść w `LICENSE.txt` obok)
+- Kroje pisma: IBM Plex Sans i IBM Plex Mono — kopia lokalna w `static/vendor/fonts/` (SIL OFL 1.1; pełna treść w `OFL.txt` obok)
 - Dane GTFS: ZTM Poznań
 - Pogoda: Open-Meteo (CC BY 4.0)
 - Wyniki sportowe: nieoficjalne API ESPN

@@ -328,8 +328,8 @@ function renderWaste(el, data) {
       <span class="waste-day-label ${day.days_until === 0 ? 'today' : day.days_until === 1 ? 'tomorrow' : ''}">${esc(day.date_label)}</span>
       <span class="waste-icons">
         ${day.items.map(item =>
-          `<span class="waste-item" style="color:${esc(item.color)}" title="${esc(item.label)}">
-            <i class="fa-solid ${esc(item.icon)}"></i><span class="waste-item-label">${esc(item.label)}</span>
+          `<span class="waste-item" title="${esc(item.label)}">
+            <i class="fa-solid ${esc(item.icon)} waste-ico waste-ico--${esc(item.kind || "inne")}"></i><span class="waste-item-label">${esc(item.label)}</span>
           </span>`).join("")}
       </span>
     </div>`).join("");
@@ -692,7 +692,7 @@ const MODULES = {
   photos: {
     mount(tile, cfg) {
       const body = addBody(tile, "photo-body");
-      body.innerHTML = `<div class="cal-placeholder"><i class="fa-solid fa-image" style="font-size:2rem;opacity:0.3"></i></div>`;
+      body.innerHTML = `<div class="cal-placeholder"><i class="fa-solid fa-image photo-placeholder-icon"></i></div>`;
       fetchPhoto(body);
       const mins = Math.max(2, Math.min(60, _photoIntervalMin || 5));
       return { timers: [setInterval(() => fetchPhoto(body), mins * 60 * 1000)] };

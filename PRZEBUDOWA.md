@@ -11,26 +11,16 @@ Pytania, na które `PRODUCT.md` nie ma jeszcze odpowiedzi:
 
 ## Zostało do zrobienia
 
-### Porządki w stylach
-
-Niespójności zauważone przy spisywaniu `DESIGN.md` — nie są błędami, ale rozmywają system:
-
-- **Za dużo prawie takich samych rozmiarów tekstu:** na tablicy 0.65 / 0.68 / 0.7 / 0.72 / 0.75 / 0.78 / 0.8 / 0.82 / 0.85 / 0.88 / 0.9 rem. Do sprowadzenia do kilku stopni z `DESIGN.md`.
-- **Prawie takie same kolory tekstu** w motywie ciemnym (np. `#a0b0cc` i `#a0b4cc`; pięć odcieni szaroniebieskiego) oraz zaokrąglenia 5 px i 6 px używane zamiennie.
-- **Kolory ikon frakcji odpadów** przychodzą z Pythona (`WASTE_ICONS` w `waste_schedule.py`), są takie same w obu motywach i nie były sprawdzane pod kątem kontrastu na jasnym tle.
-- **Pozostałości przewijania** w regułach kafelków (`overflow: auto` w `.tile-content`, `.calendar-body`, `.sports-body`), choć tablica nie przewija.
-- **Animowane ikony pogody** nie reagują na `prefers-reduced-motion`.
-- **Strona konfiguracji:** odstępy i zaokrąglenia w `px` obok rozmiarów tekstu w `rem`; część przycisków i pól nie dziedziczy kroju pisma.
-- **Kroje pisma na kiosku:** projekt nie ładuje żadnej czcionki, a „Segoe UI" i „Consolas" nie ma na Raspberry Pi — tablica pokazuje to, co system podstawi. Warto wybrać i dołączyć czcionki lokalnie.
-
 ### Sprawdzenie na sprzęcie
 
 Wszystko poniżej było mierzone w Chromium na komputerze, nie na Raspberry Pi z monitorem kiosku:
 
-- skalowanie rozmiarów z ekranem (czcionki systemowe Pi mogą mieć inne szerokości),
+- skalowanie rozmiarów z ekranem,
 - przenikanie zdjęć przy zmianie (płynność na Pi przy dużych plikach),
 - dopasowanie liczby wierszy do kafelka przy prawdziwych danych,
 - ekrany o proporcjach innych niż 16:9: rozmiar tekstu wyznacza węższy wymiar, więc na wyższym ekranie w kafelkach zostaje wolne miejsce w pionie,
+- kroje IBM Plex ładowane z plików lokalnych: czy Pi wczytuje je bez opóźnienia i czy liczba wierszy w kafelkach jest taka sama jak na komputerze,
+- zatrzymanie animowanych ikon pogody przy włączonym ograniczeniu ruchu (sprawdzone tylko w Chromium z wymuszoną preferencją),
 - głębia kafelków: w motywie ciemnym kafelek różni się od podłoża tylko o kilka stopni jasności, a tanie panele gubią różnice w ciemnych tonach; cienie w motywie jasnym warto obejrzeć przy świetle dziennym w salonie.
 
 ### Komunikacja (GTFS)
@@ -86,3 +76,4 @@ Dla porządku — szczegóły są w historii gałęzi.
 - Spisane `PRODUCT.md` (z odpowiedzi właściciela) i `DESIGN.md` (z obecnego kodu).
 - Testy automatyczne (`pytest`).
 - Wygląd „więcej głębi": trzy plany (podłoże, kafelek, okno), czterostopniowa skala cieni, w motywie jasnym kafelek jaśniejszy od podłoża, pasek statusu bez własnej belki; opis w `DESIGN.md`, część „Elevation & Depth".
+- Porządki w stylach: kroje IBM Plex dołączone lokalnie, skala pisma w pięciu stopniach, trzy poziomy koloru tekstu, cztery zaokrąglenia, kolory ikon odpadów z tokenów motywu (osobne dla jasnego i ciemnego), usunięte pozostałości przewijania, ikony pogody nieruchome przy ograniczeniu ruchu, strona konfiguracji w tych samych tokenach i jednostkach.

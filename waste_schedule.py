@@ -48,15 +48,17 @@ MONTHS_PL = {
     "VII": 7, "VIII": 8, "IX": 9, "X": 10, "XI": 11, "XII": 12,
 }
 
-# Ikony dla typów odpadów
+# Ikony dla typów odpadów: (ikona Font Awesome, rodzaj). Kolor ikony wybiera
+# frontend z tokenów motywu (--waste-<rodzaj>), żeby pasował do jasnego i ciemnego.
 WASTE_ICONS = {
-    "zmieszane":        ("fa-trash",        "#888888"),
-    "szkło":            ("fa-wine-bottle",   "#2ecc71"),
-    "tworzywa":         ("fa-recycle",       "#f39c12"),
-    "papier":           ("fa-newspaper",     "#3498db"),
-    "wielkogabarytowe": ("fa-couch",         "#9b59b6"),
-    "bio":              ("fa-leaf",          "#27ae60"),
+    "zmieszane":        ("fa-trash",        "zmieszane"),
+    "szkło":            ("fa-wine-bottle",  "szklo"),
+    "tworzywa":         ("fa-recycle",      "tworzywa"),
+    "papier":           ("fa-newspaper",    "papier"),
+    "wielkogabarytowe": ("fa-couch",        "gabaryty"),
+    "bio":              ("fa-leaf",         "bio"),
 }
+WASTE_FALLBACK = ("fa-recycle", "inne")
 
 
 def _today() -> date:
@@ -306,7 +308,7 @@ class WasteSchedule:
     def get_upcoming(self, days_ahead: int = 3) -> list[dict]:
         """
         Zwróć wywozy w ciągu najbliższych X dni.
-        Każdy element: { date, date_str, days_until, waste_types, icons }
+        Każdy element: { date, date_label, days_until, waste_types, items[{type, icon, kind, label}] }
         """
         today = _today()   # co żądanie — nic względnego nie jest cache'owane
         result = []
@@ -324,8 +326,8 @@ class WasteSchedule:
                     "items": [
                         {
                             "type":  wt,
-                            "icon":  WASTE_ICONS.get(wt, ("fa-recycle", "#888"))[0],
-                            "color": WASTE_ICONS.get(wt, ("fa-recycle", "#888"))[1],
+                            "icon":  WASTE_ICONS.get(wt, WASTE_FALLBACK)[0],
+                            "kind":  WASTE_ICONS.get(wt, WASTE_FALLBACK)[1],
                             "label": wt.capitalize(),
                         }
                         for wt in waste_types
