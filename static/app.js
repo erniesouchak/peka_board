@@ -873,8 +873,25 @@ async function fetchStatus() {
   refreshStale();
 }
 
+// ── Przeładowanie po wdrożeniu ─────────────────────────────────────────────────
+let appVersion = null;
+
+// Nowa wersja = serwer uruchomiony ponownie. Błąd lub status inny niż 200 pomijamy
+// (np. trwa restart usługi) i próbujemy w następnym cyklu.
+async function checkVersion() {
+  try {
+    const r = await fetch("/api/version", { cache: "no-store" });
+    if (r.status !== 200) return;
+    const { version } = await r.json();
+    if (!version) return;
+    if (appVersion === null) appVersion = version;
+    else if (version !== appVersion) location.reload();
+  } catch(e) {}
+}
+
 // ── Start ───────────────────────────────────────────────────────────────────────
 (async function init() {
+  checkVersion();  // bez await: wersja zapamiętana jak najbliżej wczytania strony
   try {
     const cfg = await (await fetch("/api/board-config")).json();
     _photoIntervalMin = cfg.photo_interval_min || 5;
@@ -888,7 +905,7 @@ async function fetchStatus() {
   }
   initBoardStream();
   fetchStatus();
-  setInterval(fetchStatus, 60000);
+  setInterval(() => { fetchStatus(); checkVersion(); }, 60000);
   if (loaded) return;
   // Pierwsze wczytanie się nie udało — ponawiaj co 10 s (bez komunikatu "Brak tablic")
   while (!boardsData) {

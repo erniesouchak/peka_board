@@ -22,6 +22,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Stre
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.datastructures import MutableHeaders
 
 from gtfs_static import GTFSStatic
 from gtfs_rt import GTFSRealtime
@@ -40,6 +41,8 @@ BOARD_CONFIG_PATH = Path("board_config.json")
 BOARDS_PATH       = Path("boards.json")
 MAX_DEPARTURES_PER_STOP = 20
 MAX_BOARDS        = 3
+# Identyfikator tego uruchomienia serwera — tablica przeładowuje się, gdy się zmieni
+APP_VERSION       = secrets.token_hex(8)
 
 # Domyślne godziny trybu ciemnego (jedno źródło prawdy; settings page bierze je z /api/board-settings)
 DEFAULT_THEME = {"dark_from": 21, "dark_until": 7}
@@ -318,7 +321,34 @@ async def lifespan(app: FastAPI):
             t.cancel()
 
 
+class NoCacheAssets:
+    """Cache-Control: no-cache dla HTML, JS i CSS, żeby po wdrożeniu przeglądarka wzięła nowe pliki.
+
+    JS/CSS rozpoznawane po ścieżce, bo odpowiedź 304 ze StaticFiles nie ma Content-Type.
+    Czyste ASGI, bo @app.middleware("http") opakowuje także strumienie SSE.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["path"].startswith("/api/"):
+            await self.app(scope, receive, send)
+            return
+
+        async def send_no_cache(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                if (scope["path"].endswith((".js", ".css", ".html"))
+                        or headers.get("content-type", "").startswith("text/html")):
+                    headers["Cache-Control"] = "no-cache"
+            await send(message)
+
+        await self.app(scope, receive, send_no_cache)
+
+
 app = FastAPI(title="PEKA Board", lifespan=lifespan)
+app.add_middleware(NoCacheAssets)
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
@@ -924,6 +954,11 @@ def _data_age() -> dict:
     if feed_end is not None and date.today() > feed_end:
         result["transit"]["stale"] = True
     return result
+
+
+@app.get("/api/version")
+async def api_version():
+    return JSONResponse({"version": APP_VERSION}, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/status")

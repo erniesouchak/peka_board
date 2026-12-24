@@ -6,6 +6,7 @@ import os
 import sys
 from pathlib import Path
 
+import jinja2
 import pytest
 from fastapi.testclient import TestClient
 
@@ -501,3 +502,54 @@ def test_ustawienia_zawieraja_adres_klienta_i_liste_kiosku(main_mod, klient):
     assert j["kiosk_ips"] == [KIOSK]
     c = _kiosk(main_mod, OBCY, "brak")
     assert c.get("/api/board-settings", headers=AUTH).json()["kiosk_ips"] == []
+
+
+# ── Przeładowanie kiosku po wdrożeniu: nagłówki cache i wersja ──────────────────
+
+@pytest.fixture
+def statyczne(tmp_path):
+    """StaticFiles("static") jest względem katalogu roboczego, a test działa w pustym."""
+    (tmp_path / "static").symlink_to(ROOT / "static")
+
+
+@pytest.mark.parametrize("url", [
+    "/static/app.js",
+    "/static/style.css",
+    "/static/vendor/fontawesome/fontawesome.css",
+])
+def test_js_i_css_dostaja_no_cache(klient, statyczne, url):
+    r = klient.get(url)
+    assert r.status_code == 200
+    assert r.headers.get("cache-control") == "no-cache"
+
+
+def test_odpowiedz_304_tez_dostaje_no_cache(klient, statyczne):
+    etag = klient.get("/static/app.js").headers["etag"]
+    r = klient.get("/static/app.js", headers={"If-None-Match": etag})
+    assert r.status_code == 304
+    assert r.headers.get("cache-control") == "no-cache"
+
+
+@pytest.mark.parametrize("url", ["/", "/config-page"])
+def test_strony_html_dostaja_no_cache(main_mod, klient, monkeypatch, url):
+    # szablony są względem katalogu roboczego, a test działa w pustym
+    monkeypatch.setattr(main_mod.templates.env, "loader", jinja2.FileSystemLoader(str(ROOT / "templates")))
+    r = klient.get(url, headers=AUTH)
+    assert r.status_code == 200
+    assert r.headers.get("cache-control") == "no-cache"
+
+
+def test_zdjecia_ikony_i_api_zostaja_bez_cache_control(klient, statyczne, biblioteka):
+    for url in ("/api/photo/local/a.jpg", "/static/weather-icons/cloudy.svg", "/api/active-board"):
+        r = klient.get(url)
+        assert r.status_code == 200, url
+        assert "cache-control" not in r.headers, url
+
+
+def test_wersja_jest_stala_w_obrebie_procesu_i_nie_jest_zapamietywana(klient):
+    r1 = klient.get("/api/version")
+    r2 = klient.get("/api/version")
+    assert r1.status_code == 200
+    assert r1.headers["cache-control"] == "no-store"
+    assert r1.json()["version"]
+    assert r1.json() == r2.json()

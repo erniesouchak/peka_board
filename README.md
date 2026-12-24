@@ -7,6 +7,7 @@ Konfigurowalny dashboard domowy (à la Home Assistant) na Raspberry Pi 5, wyświ
 - **Wiele boardów** — każdy board to siatka widgetów (pozycja i rozmiar `x/y/w/h`); przełączanie aktywnego boardu na żywo przez SSE, bez przeładowania strony
 - **Edytor webowy** — układ boardów i konfiguracja integracji przez przeglądarkę na `/config-page` (HTTP Basic auth, hasło w `config_password`)
 - **Motywy** — jasny (`/light`) i ciemny (`/dark`), plus automatyczne przełączanie dzień/noc wg godzin (`theme.dark_from` / `dark_until`), pushowane do klientów przez SSE
+- **Przeładowanie po wdrożeniu** — po restarcie usługi otwarta tablica sama się przeładowuje i pobiera aktualne pliki
 
 ### Widgety
 
@@ -125,7 +126,7 @@ After=network.target
 User=ernie
 WorkingDirectory=/home/ernie/peka_board
 ExecStartPre=/bin/sleep 15
-ExecStart=/home/ernie/.local/bin/uvicorn main:app --host 0.0.0.0 --port 8080
+ExecStart=/home/ernie/.local/bin/uvicorn main:app --host 0.0.0.0 --port 8080 --timeout-graceful-shutdown 3
 Restart=always
 RestartSec=10
 
@@ -138,6 +139,10 @@ sudo systemctl daemon-reload
 sudo systemctl enable pekaboard
 sudo systemctl start pekaboard
 ```
+
+Po `sudo systemctl restart pekaboard` otwarta tablica przeładuje się sama w ciągu ok. minuty od chwili, gdy usługa znów odpowiada (po każdym restarcie). Przeglądarkę otwartą jeszcze ze starszą wersją, bez tej funkcji, trzeba raz odświeżyć ręcznie z pominięciem pamięci podręcznej (Ctrl+Shift+R).
+
+`--timeout-graceful-shutdown 3` skraca restart: bez tej opcji serwer czeka na zamknięcie strumieni SSE otwartej tablicy, aż systemd zabije go po 90 s.
 
 ### 2. Autostart Chromium
 
